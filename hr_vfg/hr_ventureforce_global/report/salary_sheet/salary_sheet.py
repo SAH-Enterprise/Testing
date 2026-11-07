@@ -6,7 +6,7 @@ import frappe
 from frappe import msgprint, _
 from datetime import datetime, timedelta
 import datetime as special
-from frappe.utils import fmt_money
+from frappe.utils import fmt_money, flt
 
 # import frappe
 
@@ -105,16 +105,18 @@ def get_data(filters):
 		for ern in doc.deductions:
 			if "Absent".lower() in ern.salary_component.lower():
 				abse += ern.amount
-			elif "employee advance".lower() in ern.salary_component.lower():
-				ladv = ern.amount
+			elif "advance" in (ern.salary_component or "").lower():
+				# Must sum: one employee can have multiple advance deduction rows
+				# (e.g. two Employee Advance docs in the same month).
+				ladv += flt(ern.amount)
 			elif "Punch Missing".lower() in ern.salary_component.lower():
-				l_miss = ern.amount
+				l_miss += ern.amount
 			elif "Late".lower() in ern.salary_component.lower():
-				late = ern.amount
+				late += ern.amount
 			elif "Early".lower() in ern.salary_component.lower():
-				early = ern.amount
+				early += ern.amount
 			elif "Short".lower() in ern.salary_component.lower():
-				short = ern.amount	
+				short += ern.amount	
 		ladd = int(late+abse)
 		lsld = int(early+short)
 

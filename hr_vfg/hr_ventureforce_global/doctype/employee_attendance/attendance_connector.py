@@ -658,12 +658,15 @@ LIVE_CAPTURE_ENABLED = False
 LIVE_CAPTURE_SECONDS = 12
 
 
+LIVE_SYNC_QUEUE = "attendance"
+
+
 def _cancel_stuck_live_sync_jobs():
 	"""Remove stale RQ live-sync jobs that block restart."""
 	from frappe.utils.background_jobs import create_job_id, get_queue
 
 	job_ids = (LIVE_SYNC_JOB_ID,) + LIVE_SYNC_LEGACY_JOB_IDS
-	for queue_name in ("short", "long", "default"):
+	for queue_name in ("short", "long", "default", LIVE_SYNC_QUEUE):
 		try:
 			q = get_queue(queue_name)
 			for raw_id in job_ids:
@@ -691,7 +694,12 @@ def _cancel_stuck_live_sync_jobs():
 
 
 def ensure_attendance_live_sync_loop():
-	"""Minute watchdog: keep fast live-poll daemon on the short queue."""
+	"""Minute watchdog: keep fast live-poll daemon on a dedicated attendance queue.
+
+	Must NOT use short/default/long:
+	- short/default: only one worker; daemon blocks email/workflow/pings
+	- long: multi-PDF print and reports also use long; daemon blocks users for ~55m
+	"""
 	from frappe.utils.background_jobs import enqueue, is_job_enqueued
 
 	if is_job_enqueued(LIVE_SYNC_JOB_ID):
@@ -700,7 +708,7 @@ def ensure_attendance_live_sync_loop():
 	_cancel_stuck_live_sync_jobs()
 	enqueue(
 		"hr_vfg.hr_ventureforce_global.doctype.employee_attendance.attendance_connector.run_attendance_live_sync_daemon",
-		queue="short",
+		queue=LIVE_SYNC_QUEUE,
 		timeout=LIVE_SYNC_DAEMON_SECONDS + 120,
 		job_id=LIVE_SYNC_JOB_ID,
 		deduplicate=True,

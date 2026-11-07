@@ -128,7 +128,7 @@ class AttendanceLogs(TransactionBase):
 					["holiday_list", "date_of_joining"],
 					as_dict=True,
 				) or {}
-				doc.holiday_list = emp_meta.get("holiday_list")
+				doc.holiday_list = emp_meta.get("holiday_list") or _holiday_list_from_shift(empl[0][0], self.attendance_date)
 				doc.joining_date = emp_meta.get("date_of_joining")
 				#doc.total_working_hours = (int(empl[0][4])*m)+(int(empl[0][5])*f)+(int(empl[0][6])*sat)+(int(empl[0][7])*sun)
 				for x in range(total_days):
@@ -164,6 +164,68 @@ def sync_attendance(**args):
 			frappe.get_doc("Attendance Logs",item.name).get_employee_attendance()
 		except:
 			frappe.log_error(frappe.get_traceback() ,"Attendance Sync")
+
+
+def _holiday_list_from_shift(employee, att_date):
+	"""Use the shift's holiday list when the employee record has none."""
+	att_date = getdate(att_date)
+	shift_type = None
+	assignment = frappe.db.sql(
+		"""
+		SELECT shift_type FROM `tabShift Assignment`
+		WHERE employee=%s AND docstatus=1 AND start_date<=%s
+		  AND (end_date IS NULL OR end_date='' OR end_date>=%s)
+		ORDER BY start_date DESC, creation DESC
+		LIMIT 1
+		""",
+		(employee, att_date, att_date),
+	)
+	if assignment:
+		shift_type = assignment[0][0]
+	if not shift_type:
+		return None
+	return frappe.db.get_value("Shift Type", shift_type, "holiday_list")
+
+
+def _accumulate_punch(punches, bio_to_emp, log):
+	bio = cstr(log.biometric_id)
+	if bio not in bio_to_emp:
+		bio_to_emp[bio] = frappe.db.get_value("Employee", {"biometric_id": bio}, "name")
+	employee = bio_to_emp.get(bio)
+	if not employee:
+		return
+
+	calendar_date = getdate(log.attendance_date)
+	att_time = cstr(log.attendance_time)
+	log_type = cstr(log.type)
+	try:
+		punch_dt = datetime.datetime.combine(calendar_date, get_time(att_time))
+	except Exception:
+		punch_dt = None
+
+	att_date = calendar_date
+	if log_type == "Check Out":
+		att_date = _checkout_target_date(employee, calendar_date, att_time)
+
+	key = (employee, str(att_date))
+	slot = punches.setdefault(key, {"check_in": None, "check_out": None, "ip": log.ip})
+	if log_type == "Check In":
+		prev = slot.get("check_in_dt")
+		if slot["check_in"] is None or (punch_dt and (not prev or punch_dt < prev)):
+			slot["check_in"] = att_time
+			slot["check_in_dt"] = punch_dt
+			slot["ip"] = log.ip
+	elif log_type == "Check Out":
+		if not _should_keep_checkout(
+			slot.get("check_out"),
+			att_time,
+			punch_dt,
+			slot.get("check_out_dt"),
+		):
+			return
+		slot["check_out"] = att_time
+		slot["check_out_dt"] = punch_dt
+		slot["ip"] = log.ip
 
 
 def _checkout_target_date(employee, att_date, att_time):
@@ -273,44 +335,7 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 	punches = {}  # (employee, date_str) -> {in, out, ip}
 
 	for log in logs:
-		bio = cstr(log.biometric_id)
-		if bio not in bio_to_emp:
-			bio_to_emp[bio] = frappe.db.get_value("Employee", {"biometric_id": bio}, "name")
-		employee = bio_to_emp.get(bio)
-		if not employee:
-			continue
-
-		calendar_date = getdate(log.attendance_date)
-		att_time = cstr(log.attendance_time)
-		log_type = cstr(log.type)
-		try:
-			punch_dt = datetime.datetime.combine(calendar_date, get_time(att_time))
-		except Exception:
-			punch_dt = None
-
-		att_date = calendar_date
-		if log_type == "Check Out":
-			att_date = _checkout_target_date(employee, calendar_date, att_time)
-
-		key = (employee, str(att_date))
-		slot = punches.setdefault(key, {"check_in": None, "check_out": None, "ip": log.ip})
-		if log_type == "Check In":
-			prev = slot.get("check_in_dt")
-			if slot["check_in"] is None or (punch_dt and (not prev or punch_dt < prev)):
-				slot["check_in"] = att_time
-				slot["check_in_dt"] = punch_dt
-				slot["ip"] = log.ip
-		elif log_type == "Check Out":
-			if not _should_keep_checkout(
-				slot.get("check_out"),
-				att_time,
-				punch_dt,
-				slot.get("check_out_dt"),
-			):
-				continue
-			slot["check_out"] = att_time
-			slot["check_out_dt"] = punch_dt
-			slot["ip"] = log.ip
+		_accumulate_punch(punches, bio_to_emp, log)
 
 	employees = sorted({emp for emp, _ in punches})
 	updated_docs = 0
@@ -335,8 +360,64 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 			)
 			if name:
 				ea_names.append(name)
+		created_sheet = False
+		if not ea_names:
+			bio = frappe.db.get_value("Employee", employee, "biometric_id")
+			log_name = frappe.db.sql(
+				"""
+				SELECT name FROM `tabAttendance Logs`
+				WHERE biometric_id=%s AND attendance_date BETWEEN %s AND %s
+				ORDER BY attendance_date ASC, attendance_time ASC
+				LIMIT 1
+				""",
+				(bio, from_date, log_to),
+			)
+			if not log_name:
+				continue
+			try:
+				frappe.get_doc("Attendance Logs", log_name[0][0]).get_employee_attendance()
+				frappe.db.commit()
+				created_sheet = True
+			except Exception:
+				errors += 1
+				frappe.db.rollback()
+				frappe.log_error(frappe.get_traceback(), "Apply Attendance Logs")
+				continue
+			for month_, year in month_keys:
+				name = frappe.db.get_value(
+					"Employee Attendance",
+					{"employee": employee, "month": month_, "year": year},
+					"name",
+				)
+				if name and name not in ea_names:
+					ea_names.append(name)
 		if not ea_names:
 			continue
+
+		if created_sheet:
+			# A new joiner has no sheet yet. Live sync only passes yesterday/today,
+			# so load every punch that belongs on the new monthly sheet.
+			bio = cstr(frappe.db.get_value("Employee", employee, "biometric_id"))
+			bounds = frappe.db.sql(
+				"""
+				SELECT MIN(date), MAX(date)
+				FROM `tabEmployee Attendance Table`
+				WHERE parent=%s
+				""",
+				ea_names[0],
+			)
+			if bounds and bounds[0][0]:
+				extra_logs = frappe.get_all(
+					"Attendance Logs",
+					filters={
+						"biometric_id": bio,
+						"attendance_date": ["between", [str(bounds[0][0]), str(add_days(bounds[0][1], 1))]],
+					},
+					fields=["biometric_id", "attendance_date", "attendance_time", "type", "ip"],
+					order_by="attendance_date, attendance_time",
+				)
+				for log in extra_logs:
+					_accumulate_punch(punches, bio_to_emp, log)
 
 		for ea_name in ea_names:
 			try:

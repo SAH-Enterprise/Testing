@@ -3546,9 +3546,21 @@ def get_holidays_for_employee(
 
 	return: list of dicts with `holiday_date` and `description`
 	"""
-	holiday_list = get_holiday_list_for_employee(employee, raise_exception=raise_exception)
+	holiday_list = get_holiday_list_for_employee(employee, raise_exception=False)
+	if not holiday_list and employee:
+		holiday_list = frappe.db.get_value("Employee", employee, "holiday_list")
+	if not holiday_list and employee:
+		from hr_vfg.hr_ventureforce_global.doctype.attendance_logs.attendance_logs import (
+			_holiday_list_from_shift,
+		)
+
+		holiday_list = _holiday_list_from_shift(employee, start_date)
 
 	if not holiday_list:
+		if raise_exception:
+			frappe.throw(
+				_("Set a Holiday List for Employee {0} before generating attendance.").format(employee)
+			)
 		return []
 
 	filters = {"parent": holiday_list, "holiday_date": ("between", [start_date, end_date])}

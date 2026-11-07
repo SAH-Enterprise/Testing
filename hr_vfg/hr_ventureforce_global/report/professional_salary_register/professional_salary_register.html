@@ -1,0 +1,293 @@
+{%
+	var raw_columns = report.get_columns_for_print() || [];
+	var report_columns = [];
+	for (var ci = 0; ci < raw_columns.length; ci++) {
+		var c0 = raw_columns[ci];
+		if (!c0 || !c0.fieldname) continue;
+		if (c0.fieldname == "employee" || c0.fieldname == "salary_slip_id") continue;
+		report_columns.push(c0);
+	}
+	function money(v) {
+		if (v === undefined || v === null || v === "") return "";
+		var n = parseFloat(v);
+		if (isNaN(n)) return v;
+		return format_number(n, null, 0);
+	}
+	function col_class(fieldname) {
+		if (fieldname == "employee_name") return "col-name";
+		if (fieldname == "designation") return "col-desig";
+		if (fieldname == "department") return "col-dept";
+		if (fieldname == "biometric_id") return "col-bio";
+		if (fieldname == "s_no") return "col-sno";
+		if (fieldname == "present_days") return "col-days";
+		if (fieldname == "employee_signature") return "col-sig";
+		return "col-num";
+	}
+	function clean_letter_head(html) {
+		if (!html) return "";
+		var jopen = "{" + "%";
+		var jclose = "%" + "}";
+		var vopen = "{" + "{";
+		var vclose = "}" + "}";
+		var block = new RegExp(jopen + "[\\s\\S]*?" + jclose, "g");
+		var expr = new RegExp(vopen + "[\\s\\S]*?" + vclose, "g");
+		html = html.replace(block, "");
+		html = html.replace(expr, "");
+		return html;
+	}
+	var lh_name = filters.letter_head || frappe.defaults.get_default("letter_head");
+	var lh_html = "";
+	if (lh_name && frappe.boot.letter_heads && frappe.boot.letter_heads[lh_name]) {
+		lh_html = clean_letter_head(frappe.boot.letter_heads[lh_name].header || "");
+	}
+	var period_label = (filters.month || "") + " " + (filters.year || "");
+%}
+
+<style>
+	@media print {
+		@page { size: A4 landscape; margin: 6mm; }
+		html, body {
+			-webkit-print-color-adjust: exact !important;
+			print-color-adjust: exact !important;
+			color: #000 !important;
+		}
+		.psr-wrap, .psr-wrap * { color: #000 !important; }
+		.psr-table thead th {
+			background: #000 !important;
+			color: #fff !important;
+			-webkit-print-color-adjust: exact !important;
+			print-color-adjust: exact !important;
+		}
+		.psr-dept {
+			background: #d0d0d0 !important;
+			color: #000 !important;
+			-webkit-print-color-adjust: exact !important;
+			print-color-adjust: exact !important;
+		}
+		.psr-total, .psr-grand {
+			background: #e8e8e8 !important;
+			color: #000 !important;
+			-webkit-print-color-adjust: exact !important;
+			print-color-adjust: exact !important;
+		}
+	}
+
+	.psr-wrap {
+		font-family: Arial, Helvetica, sans-serif;
+		color: #000;
+		font-size: 9px;
+	}
+	.psr-letterhead {
+		position: relative;
+		margin-bottom: 4px;
+	}
+	.psr-letterhead-date {
+		position: absolute;
+		top: 12%;
+		right: 3%;
+		font-size: 11px;
+		font-weight: 700;
+		color: #000;
+		background: #fff;
+		padding: 2px 6px;
+	}
+	.psr-title {
+		text-align: center;
+		margin: 4px 0 2px;
+		font-size: 16px;
+		font-weight: 700;
+		color: #000;
+	}
+	.psr-sub {
+		text-align: center;
+		margin: 0 0 6px;
+		font-size: 11px;
+		color: #000;
+	}
+	.psr-meta {
+		width: 100%;
+		margin-bottom: 4px;
+		font-size: 9px;
+		color: #000;
+	}
+	.psr-table {
+		width: 100%;
+		border-collapse: collapse;
+		table-layout: auto;
+	}
+	.psr-table thead th {
+		background: #000 !important;
+		color: #fff !important;
+		border: 1px solid #000;
+		padding: 4px 3px;
+		font-size: 8px;
+		text-align: center;
+		font-weight: 700;
+		white-space: normal;
+		line-height: 1.15;
+		vertical-align: middle;
+	}
+	.psr-table td {
+		border: 1px solid #000;
+		padding: 2px 3px;
+		vertical-align: middle;
+		color: #000;
+		font-size: 8px;
+		line-height: 1.2;
+	}
+	.psr-table .col-sno { width: 28px; text-align: right; white-space: nowrap; }
+	.psr-table .col-bio { width: 55px; text-align: left; white-space: nowrap; }
+	.psr-table .col-name {
+		min-width: 120px;
+		max-width: 160px;
+		text-align: left;
+		white-space: normal;
+		word-break: normal;
+		overflow-wrap: break-word;
+	}
+	.psr-table .col-desig {
+		min-width: 90px;
+		max-width: 120px;
+		text-align: left;
+		white-space: normal;
+		word-break: normal;
+		overflow-wrap: break-word;
+	}
+	.psr-table .col-dept {
+		min-width: 90px;
+		max-width: 120px;
+		text-align: left;
+		white-space: normal;
+		word-break: normal;
+		overflow-wrap: break-word;
+	}
+	.psr-table .col-days { width: 40px; text-align: right; white-space: nowrap; }
+	.psr-table .col-num { text-align: right; white-space: nowrap; }
+	.psr-table .col-sig { width: 70px; min-width: 70px; }
+	.psr-dept {
+		background: #d0d0d0 !important;
+		font-weight: 700;
+		color: #000 !important;
+		text-align: left !important;
+		font-size: 9px;
+		padding: 5px 6px !important;
+	}
+	.psr-total { background: #e8e8e8 !important; font-weight: 700; }
+	.psr-grand { background: #d0d0d0 !important; font-weight: 700; }
+	.sig-cell { min-height: 22px; display: inline-block; width: 100%; }
+	.psr-foot {
+		margin-top: 18px;
+		width: 100%;
+		border-collapse: collapse;
+	}
+	.psr-foot td {
+		width: 25%;
+		text-align: center;
+		padding-top: 24px;
+		font-size: 9px;
+		border: none !important;
+		color: #000;
+	}
+	.psr-foot .line {
+		border-top: 1px solid #000;
+		margin: 0 auto 4px;
+		width: 78%;
+	}
+	.note {
+		margin-top: 6px;
+		font-size: 8px;
+		color: #000;
+	}
+</style>
+
+<div class="psr-wrap">
+	{% if (lh_html) { %}
+		<div class="psr-letterhead">
+			{%= lh_html %}
+			{% if (period_label.trim()) { %}
+				<div class="psr-letterhead-date">{%= __("Period") %}: {%= period_label %}</div>
+			{% } %}
+		</div>
+	{% } %}
+
+	<div class="psr-title">{%= __("Salary Register") %}</div>
+	<div class="psr-sub">
+		{%= __("For the month of") %} <b>{%= filters.month %} {%= filters.year %}</b>
+		{% if (filters.department) { %} · {%= __("Department") %}: {%= filters.department %}{% } %}
+		{% if (filters.company) { %} · {%= filters.company %}{% } %}
+	</div>
+
+	<table class="psr-meta">
+		<tr>
+			<td><b>{%= __("Printed On") %}:</b> {%= frappe.datetime.str_to_user(frappe.datetime.get_datetime_as_string()) %}</td>
+			<td style="text-align:right;"><b>{%= __("Status") %}:</b> {%= filters.docstatus || "Submitted" %}</td>
+		</tr>
+	</table>
+
+	<table class="psr-table">
+		<thead>
+			<tr>
+				{% for (var i = 0; i < report_columns.length; i++) { %}
+					{% var hc = report_columns[i]; %}
+					<th class="{%= col_class(hc.fieldname) %}">{%= hc.label %}</th>
+				{% } %}
+			</tr>
+		</thead>
+		<tbody>
+			{% for (var j = 0; j < data.length; j++) { %}
+				{% var row = data[j]; %}
+				{% if (row.is_department_header) { %}
+					<tr>
+						<td class="psr-dept" colspan="{%= report_columns.length %}">
+							{%= row.department_label %}
+						</td>
+					</tr>
+				{% } else { %}
+					<tr class="{%= row.is_grand_total ? 'psr-grand' : (row.is_total_row ? 'psr-total' : '') %}">
+						{% for (var i = 0; i < report_columns.length; i++) { %}
+							{% var col = report_columns[i]; %}
+							{% var fieldname = col.fieldname; %}
+							{% var val = row[fieldname]; %}
+							<td class="{%= col_class(fieldname) %}">
+								{% if (fieldname == "employee_signature") { %}
+									<span class="sig-cell">&nbsp;</span>
+								{% } else if (col.fieldtype == "Currency" || col.fieldtype == "Float") { %}
+									{%= (val || val === 0) ? money(val) : "" %}
+								{% } else if (val != null && val !== undefined && val !== "") { %}
+									{%= val %}
+								{% } %}
+							</td>
+						{% } %}
+					</tr>
+				{% } %}
+			{% } %}
+		</tbody>
+	</table>
+
+	<p class="note">
+		<b>{%= __("Note") %}:</b>
+		{%= __("Each employee must sign in the Signature column against Net Payable acknowledged.") %}
+		{%= __("Computer generated from Salary Slips.") %}
+	</p>
+
+	<table class="psr-foot">
+		<tr>
+			<td>
+				<div class="line"></div>
+				{%= __("Prepared By") %}<br>{%= __("HR / Payroll") %}
+			</td>
+			<td>
+				<div class="line"></div>
+				{%= __("Checked By") %}<br>{%= __("Accounts") %}
+			</td>
+			<td>
+				<div class="line"></div>
+				{%= __("Approved By") %}<br>{%= __("Management") %}
+			</td>
+			<td>
+				<div class="line"></div>
+				{%= __("Received By / Cashier") %}
+			</td>
+		</tr>
+	</table>
+</div>

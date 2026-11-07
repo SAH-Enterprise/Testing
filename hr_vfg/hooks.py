@@ -110,7 +110,14 @@ override_doctype_class = {
 # ---------------
 # Hook on document methods and events
 
-doc_events = {
+doc_events = {	
+	"Employee": {
+		"after_insert": "hr_vfg.hr_ventureforce_global.employee_holiday_list.employee_after_insert",
+		"on_update": "hr_vfg.hr_ventureforce_global.employee_holiday_list.employee_on_update",
+	},
+	"Shift Assignment": {
+		"on_submit": "hr_vfg.hr_ventureforce_global.employee_holiday_list.shift_assignment_on_submit",
+	},
 	"Salary Slip": {
 		"validate": "hr_vfg.hr_ventureforce_global.salary_slip_override.add_leaves",
 	},
