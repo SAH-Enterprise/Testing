@@ -1,23 +1,53 @@
 {%
+	var print_fields = [
+		"s_no",
+		"employee_name",
+		"designation",
+		"present_days",
+		"basic_salary",
+		"gross_pay",
+		"total_deduction",
+		"net_pay",
+		"employee_signature"
+	];
 	var raw_columns = report.get_columns_for_print() || [];
-	var report_columns = [];
+	var by_field = {};
 	for (var ci = 0; ci < raw_columns.length; ci++) {
-		var c0 = raw_columns[ci];
-		if (!c0 || !c0.fieldname) continue;
-		if (c0.fieldname == "employee" || c0.fieldname == "salary_slip_id") continue;
-		report_columns.push(c0);
+		if (raw_columns[ci] && raw_columns[ci].fieldname) {
+			by_field[raw_columns[ci].fieldname] = raw_columns[ci];
+		}
+	}
+	var report_columns = [];
+	for (var pi = 0; pi < print_fields.length; pi++) {
+		var pf = print_fields[pi];
+		if (by_field[pf]) {
+			report_columns.push(by_field[pf]);
+		} else if (pf == "employee_signature") {
+			report_columns.push({
+				fieldname: "employee_signature",
+				label: __("Signature"),
+				fieldtype: "Data"
+			});
+		}
 	}
 	function money(v) {
 		if (v === undefined || v === null || v === "") return "";
-		var n = parseFloat(v);
+		var n = Math.round(parseFloat(v));
 		if (isNaN(n)) return v;
-		return format_number(n, null, 0);
+		var neg = n < 0;
+		n = Math.abs(n);
+		var s = String(n);
+		var out = "";
+		while (s.length > 3) {
+			out = "," + s.slice(-3) + out;
+			s = s.slice(0, -3);
+		}
+		out = s + out;
+		return neg ? ("-" + out) : out;
 	}
 	function col_class(fieldname) {
 		if (fieldname == "employee_name") return "col-name";
 		if (fieldname == "designation") return "col-desig";
-		if (fieldname == "department") return "col-dept";
-		if (fieldname == "biometric_id") return "col-bio";
 		if (fieldname == "s_no") return "col-sno";
 		if (fieldname == "present_days") return "col-days";
 		if (fieldname == "employee_signature") return "col-sig";
@@ -45,7 +75,7 @@
 
 <style>
 	@media print {
-		@page { size: A4 landscape; margin: 6mm; }
+		@page { size: A4 landscape; margin: 8mm; }
 		html, body {
 			-webkit-print-color-adjust: exact !important;
 			print-color-adjust: exact !important;
@@ -75,17 +105,17 @@
 	.psr-wrap {
 		font-family: Arial, Helvetica, sans-serif;
 		color: #000;
-		font-size: 9px;
+		font-size: 11px;
 	}
 	.psr-letterhead {
 		position: relative;
-		margin-bottom: 4px;
+		margin-bottom: 6px;
 	}
 	.psr-letterhead-date {
 		position: absolute;
 		top: 12%;
 		right: 3%;
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 700;
 		color: #000;
 		background: #fff;
@@ -93,98 +123,101 @@
 	}
 	.psr-title {
 		text-align: center;
-		margin: 4px 0 2px;
-		font-size: 16px;
+		margin: 6px 0 2px;
+		font-size: 18px;
 		font-weight: 700;
 		color: #000;
 	}
 	.psr-sub {
 		text-align: center;
-		margin: 0 0 6px;
-		font-size: 11px;
+		margin: 0 0 8px;
+		font-size: 12px;
 		color: #000;
 	}
 	.psr-meta {
 		width: 100%;
-		margin-bottom: 4px;
-		font-size: 9px;
+		margin-bottom: 6px;
+		font-size: 10px;
 		color: #000;
 	}
 	.psr-table {
 		width: 100%;
 		border-collapse: collapse;
-		table-layout: auto;
+		table-layout: fixed;
 	}
 	.psr-table thead th {
 		background: #000 !important;
 		color: #fff !important;
 		border: 1px solid #000;
-		padding: 4px 3px;
-		font-size: 8px;
+		padding: 6px 4px;
+		font-size: 11px;
 		text-align: center;
 		font-weight: 700;
-		white-space: normal;
-		line-height: 1.15;
 		vertical-align: middle;
 	}
 	.psr-table td {
 		border: 1px solid #000;
-		padding: 2px 3px;
+		padding: 5px 4px;
 		vertical-align: middle;
 		color: #000;
-		font-size: 8px;
-		line-height: 1.2;
+		font-size: 11px;
+		line-height: 1.25;
 	}
-	.psr-table .col-sno { width: 28px; text-align: right; white-space: nowrap; }
-	.psr-table .col-bio { width: 55px; text-align: left; white-space: nowrap; }
+	.psr-table .col-sno { width: 5%; text-align: center; white-space: nowrap; }
 	.psr-table .col-name {
-		min-width: 120px;
-		max-width: 160px;
+		width: 22%;
 		text-align: left;
 		white-space: normal;
 		word-break: normal;
 		overflow-wrap: break-word;
 	}
 	.psr-table .col-desig {
-		min-width: 90px;
-		max-width: 120px;
+		width: 14%;
 		text-align: left;
 		white-space: normal;
 		word-break: normal;
 		overflow-wrap: break-word;
 	}
-	.psr-table .col-dept {
-		min-width: 90px;
-		max-width: 120px;
-		text-align: left;
-		white-space: normal;
-		word-break: normal;
-		overflow-wrap: break-word;
+	.psr-table .col-days { width: 7%; text-align: center; white-space: nowrap; }
+	.psr-table .col-num {
+		width: 10%;
+		text-align: right;
+		white-space: nowrap !important;
+		font-variant-numeric: tabular-nums;
 	}
-	.psr-table .col-days { width: 40px; text-align: right; white-space: nowrap; }
-	.psr-table .col-num { text-align: right; white-space: nowrap; }
-	.psr-table .col-sig { width: 70px; min-width: 70px; }
+	.psr-table .col-sig { width: 12%; }
+	.psr-table .amt { white-space: nowrap !important; }
 	.psr-dept {
 		background: #d0d0d0 !important;
 		font-weight: 700;
 		color: #000 !important;
 		text-align: left !important;
-		font-size: 9px;
-		padding: 5px 6px !important;
+		font-size: 11px;
+		padding: 6px 8px !important;
 	}
-	.psr-total { background: #e8e8e8 !important; font-weight: 700; }
-	.psr-grand { background: #d0d0d0 !important; font-weight: 700; }
-	.sig-cell { min-height: 22px; display: inline-block; width: 100%; }
+	.psr-total, .psr-grand {
+		background: #e8e8e8 !important;
+		font-weight: 700;
+	}
+	.psr-grand { background: #d0d0d0 !important; }
+	.psr-total td, .psr-grand td {
+		white-space: nowrap !important;
+		font-size: 11px !important;
+	}
+	.psr-total .col-name, .psr-grand .col-name {
+		white-space: normal !important;
+	}
+	.sig-cell { min-height: 26px; display: inline-block; width: 100%; }
 	.psr-foot {
-		margin-top: 18px;
+		margin-top: 22px;
 		width: 100%;
 		border-collapse: collapse;
 	}
 	.psr-foot td {
 		width: 25%;
 		text-align: center;
-		padding-top: 24px;
-		font-size: 9px;
+		padding-top: 28px;
+		font-size: 10px;
 		border: none !important;
 		color: #000;
 	}
@@ -194,8 +227,8 @@
 		width: 78%;
 	}
 	.note {
-		margin-top: 6px;
-		font-size: 8px;
+		margin-top: 8px;
+		font-size: 9px;
 		color: #000;
 	}
 </style>
@@ -252,7 +285,7 @@
 								{% if (fieldname == "employee_signature") { %}
 									<span class="sig-cell">&nbsp;</span>
 								{% } else if (col.fieldtype == "Currency" || col.fieldtype == "Float") { %}
-									{%= (val || val === 0) ? money(val) : "" %}
+									{% if (val || val === 0) { %}<span class="amt">{%= money(val) %}</span>{% } %}
 								{% } else if (val != null && val !== undefined && val !== "") { %}
 									{%= val %}
 								{% } %}
