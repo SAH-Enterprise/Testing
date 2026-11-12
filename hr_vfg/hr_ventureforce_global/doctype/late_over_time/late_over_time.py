@@ -64,7 +64,7 @@ def calc_overtime_seconds_from_checkout(check_out, shift_out=None, shift_in=None
 	if not co:
 		return 0
 
-	if day_type == "Weekly Off" and check_in:
+	if day_type in ("Weekly Off", "Public Holiday") and check_in:
 		ci = _time_on_date(check_in)
 		if ci and co < ci:
 			co += timedelta(days=1)
@@ -127,7 +127,12 @@ class LateOverTime(Document):
 				day_type=day_type,
 			)
 			row.late_sitting = _seconds_to_time_str(ot_seconds)
-			row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
+			# Off-day actual_overtime is already slab-calculated (incl. Slab Special fixed hours).
+			# Keep it so we don't overwrite Grade A fixed OT or re-apply 1.5x incorrectly.
+			if day_type in ("Weekly Off", "Public Holiday") and row.get("actual_overtime"):
+				row.approved_overtime = row.actual_overtime
+			else:
+				row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
 
 	def month_and_year(self):
 		date_str = str(self.date)
@@ -166,8 +171,32 @@ class LateOverTime(Document):
 		if rec:
 			self.details = []
 			for r in rec:
+				if not r.estimated_late:
+					continue
+				# Normal staff: only when Allow Overtime is on.
+				# Grade A / Slab Special (often is_overtime_allowed=0): include ONLY on
+				# Weekly Off / Public Holiday — never on regular weekdays.
 				allow_ot = frappe.db.get_value("Employee", r.employee, "is_overtime_allowed")
-				if allow_ot == 1 and r.estimated_late:
+				include = allow_ot == 1
+				if not include and r.day_type in ("Weekly Off", "Public Holiday"):
+					shift_ass = frappe.db.sql(
+						"""
+						SELECT st.custom_slab
+						FROM `tabShift Assignment` sa
+						INNER JOIN `tabShift Type` st ON st.name = sa.shift_type
+						WHERE sa.employee = %s
+						  AND sa.docstatus < 2
+						  AND sa.start_date <= %s
+						  AND (sa.end_date IS NULL OR sa.end_date = '' OR sa.end_date >= %s)
+						ORDER BY sa.start_date DESC, sa.creation DESC
+						LIMIT 1
+						""",
+						(r.employee, self.date, self.date),
+						as_dict=True,
+					)
+					slab = (shift_ass[0].custom_slab or "") if shift_ass else ""
+					include = "special" in slab.lower()
+				if include:
 					self.append(
 						"details",
 						{
