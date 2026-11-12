@@ -51,7 +51,7 @@ function _calcOvertimeSecondsFromCheckout(row) {
 	const co = _timeOnToday(row.check_out);
 	if (!co) return 0;
 
-	if (row.day_type === "Weekly Off" && row.check_in) {
+	if ((row.day_type === "Weekly Off" || row.day_type === "Public Holiday") && row.check_in) {
 		const ci = _timeOnToday(row.check_in);
 		if (!ci) return 0;
 		let checkout = new Date(co);
@@ -85,7 +85,12 @@ function _recalcApprovedOvertimeForRow(cdt, cdn) {
 	if (!row) return;
 	const otSeconds = _calcOvertimeSecondsFromCheckout(row);
 	frappe.model.set_value(cdt, cdn, "late_sitting", _toTimeStringFromSeconds(otSeconds));
-	frappe.model.set_value(cdt, cdn, "approved_overtime", _toTimeStringFromSeconds(otSeconds * 1.5));
+	// Off-day rows keep slab-based actual OT (e.g. Slab Special fixed 9h); weekdays use 1.5x.
+	const approved =
+		row.day_type === "Weekly Off" || row.day_type === "Public Holiday"
+			? row.actual_overtime || _toTimeStringFromSeconds(otSeconds * 1.5)
+			: _toTimeStringFromSeconds(otSeconds * 1.5);
+	frappe.model.set_value(cdt, cdn, "approved_overtime", approved);
 }
 
 frappe.ui.form.on("Overtime Form CT", {

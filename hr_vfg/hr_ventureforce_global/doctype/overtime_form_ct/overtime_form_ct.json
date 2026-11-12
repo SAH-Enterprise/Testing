@@ -58,9 +58,10 @@
   {
    "columns": 1,
    "fieldname": "approved_overtime",
-   "fieldtype": "Time",
+   "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Approved Overtime"
+   "label": "Approved Overtime",
+   "description": "HH:MM:SS duration (may exceed 24 hours)"
   },
   {
    "columns": 2,
@@ -124,10 +125,11 @@
   },
   {
    "fieldname": "late_sitting",
-   "fieldtype": "Time",
+   "fieldtype": "Data",
    "hidden": 1,
    "label": "Late Sitting",
-   "read_only": 1
+   "read_only": 1,
+   "description": "HH:MM:SS duration (may exceed 24 hours)"
   }
  ],
  "grid_page_length": 50,
