@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 
 def _time_to_seconds(val):
-	"""Parse HH:MM[:SS[.micro]] or timedelta to seconds."""
+	"""Parse HH:MM[:SS[.micro]], 'X day, H:MM:SS', or timedelta to seconds."""
 	if not val:
 		return 0
 	if isinstance(val, timedelta):
@@ -15,9 +15,18 @@ def _time_to_seconds(val):
 		raw = val.strip()
 		if not raw:
 			return 0
+		# MySQL/Frappe Time >24h often comes back as "1 day, 2:19:03"
+		days = 0
+		if "day" in raw:
+			try:
+				day_part, raw = raw.split(",", 1)
+				days = int(day_part.split()[0])
+				raw = raw.strip()
+			except (ValueError, IndexError):
+				days = 0
 		parts = [p for p in raw.split(":") if p != ""]
 		if not parts:
-			return 0
+			return max(0, days * 86400)
 		while len(parts) < 3:
 			parts.append("0")
 		try:
@@ -25,8 +34,8 @@ def _time_to_seconds(val):
 			m = int(float(parts[1]))
 			s = float(parts[2])
 		except (ValueError, TypeError):
-			return 0
-		return max(0, int(h * 3600 + m * 60 + s))
+			return max(0, days * 86400)
+		return max(0, int(days * 86400 + h * 3600 + m * 60 + s))
 	return 0
 
 
@@ -64,7 +73,7 @@ def calc_overtime_seconds_from_checkout(check_out, shift_out=None, shift_in=None
 	if not co:
 		return 0
 
-	if day_type in ("Weekly Off", "Public Holiday") and check_in:
+	if day_type == "Weekly Off" and check_in:
 		ci = _time_on_date(check_in)
 		if ci and co < ci:
 			co += timedelta(days=1)
@@ -127,12 +136,7 @@ class LateOverTime(Document):
 				day_type=day_type,
 			)
 			row.late_sitting = _seconds_to_time_str(ot_seconds)
-			# Off-day actual_overtime is already slab-calculated (incl. Slab Special fixed hours).
-			# Keep it so we don't overwrite Grade A fixed OT or re-apply 1.5x incorrectly.
-			if day_type in ("Weekly Off", "Public Holiday") and row.get("actual_overtime"):
-				row.approved_overtime = row.actual_overtime
-			else:
-				row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
+			row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
 
 	def month_and_year(self):
 		date_str = str(self.date)
@@ -146,11 +150,19 @@ class LateOverTime(Document):
 		total_approved_seconds = 0
 
 		for row in self.details:
+			# Keep durations as HH:MM:SS (can exceed 24h) — Time field shows "Invalid date"
+			if row.approved_overtime:
+				row.approved_overtime = _seconds_to_time_str(_time_to_seconds(row.approved_overtime))
+			if row.late_sitting:
+				row.late_sitting = _seconds_to_time_str(_time_to_seconds(row.late_sitting))
+			if row.actual_overtime:
+				row.actual_overtime = _seconds_to_time_str(_time_to_seconds(row.actual_overtime))
+
 			total_seconds += _time_to_seconds(row.actual_overtime)
 			total_approved_seconds += _time_to_seconds(row.approved_overtime)
 
-		self.total_over_time = str(timedelta(seconds=total_seconds))
-		self.approved_over_time = str(timedelta(seconds=total_approved_seconds))
+		self.total_over_time = _seconds_to_time_str(total_seconds)
+		self.approved_over_time = _seconds_to_time_str(total_approved_seconds)
 
 	@frappe.whitelist()
 	def get_data(self):
@@ -171,32 +183,8 @@ class LateOverTime(Document):
 		if rec:
 			self.details = []
 			for r in rec:
-				if not r.estimated_late:
-					continue
-				# Normal staff: only when Allow Overtime is on.
-				# Grade A / Slab Special (often is_overtime_allowed=0): include ONLY on
-				# Weekly Off / Public Holiday — never on regular weekdays.
 				allow_ot = frappe.db.get_value("Employee", r.employee, "is_overtime_allowed")
-				include = allow_ot == 1
-				if not include and r.day_type in ("Weekly Off", "Public Holiday"):
-					shift_ass = frappe.db.sql(
-						"""
-						SELECT st.custom_slab
-						FROM `tabShift Assignment` sa
-						INNER JOIN `tabShift Type` st ON st.name = sa.shift_type
-						WHERE sa.employee = %s
-						  AND sa.docstatus < 2
-						  AND sa.start_date <= %s
-						  AND (sa.end_date IS NULL OR sa.end_date = '' OR sa.end_date >= %s)
-						ORDER BY sa.start_date DESC, sa.creation DESC
-						LIMIT 1
-						""",
-						(r.employee, self.date, self.date),
-						as_dict=True,
-					)
-					slab = (shift_ass[0].custom_slab or "") if shift_ass else ""
-					include = "special" in slab.lower()
-				if include:
+				if allow_ot == 1 and r.estimated_late:
 					self.append(
 						"details",
 						{

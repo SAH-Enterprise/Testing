@@ -22,39 +22,6 @@ from erpnext.setup.doctype.employee.employee import (
 )
 
 
-OFF_DAY_TYPES = ("Weekly Off", "Public Holiday")
-
-
-def is_off_day_type(day_type):
-	"""Weekly Off and Public Holiday use the same full-day OT rules."""
-	return day_type in OFF_DAY_TYPES
-
-
-def get_overtime_slab_rows(slab_name, day_type, fields=None):
-	"""Fetch Over Time Slab CT rows; Public Holiday falls back to Weekly Off if unset."""
-	fields = fields or [
-		"from_time",
-		"to_time",
-		"per_hour_calculation",
-		"over_time_threshold",
-		"fixed_hour",
-	]
-	rows = frappe.get_all(
-		"Over Time Slab CT",
-		filters={"parent": slab_name, "type": day_type},
-		fields=fields,
-		limit_page_length=50,
-	)
-	if not rows and day_type == "Public Holiday":
-		rows = frappe.get_all(
-			"Over Time Slab CT",
-			filters={"parent": slab_name, "type": "Weekly Off"},
-			fields=fields,
-			limit_page_length=50,
-		)
-	return rows
-
-
 class EmployeeAttendance(Document):
     def autoname(self):
         if not self.employee or not self.month:
@@ -997,10 +964,10 @@ class EmployeeAttendance(Document):
 
                             
 
-                    if is_off_day_type(data.day_type):
+                    if data.day_type == "Weekly Off":
                             # data.estimated_late = total_time
                             shift1 = None
-                            if is_off_day_type(data.day_type):
+                            if data.day_type == "Weekly Off":
                                 # Fetch the shift assignment
                                 shift_ass = self._get_shift_assignment_for_date(data.date)
 
@@ -1024,17 +991,6 @@ class EmployeeAttendance(Document):
                                                 WHERE 
                                                     otc.parent = %s AND otc.type = %s
                                                 """, (weekend_slab, data.day_type), as_dict=True)
-                                            # No dedicated Public Holiday slabs configured — reuse Weekly Off rules
-                                            if not over_time_slab_doc and data.day_type == "Public Holiday":
-                                                over_time_slab_doc = frappe.db.sql("""
-                                                    SELECT 
-                                                        otc.from_time, otc.to_time, otc.type, otc.formula, otc.per_hour_calculation,
-                                                        otc.over_time_threshold, otc.fixed_hour, otc.maximum_over_time_limit_in_hours
-                                                    FROM 
-                                                        `tabOver Time Slab CT` as otc
-                                                    WHERE 
-                                                        otc.parent = %s AND otc.type = %s
-                                                    """, (weekend_slab, "Weekly Off"), as_dict=True)
 
                                             if over_time_slab_doc and data.check_out_1 and data.check_in_1 and data.difference1 and data.early == 0:
                                                 # Parse check-in and check-out times
@@ -1107,7 +1063,7 @@ class EmployeeAttendance(Document):
                                                         break
 
                             if (
-                                is_off_day_type(data.day_type)
+                                data.day_type == "Weekly Off"
                                 and not data.estimated_late
                                 and data.check_in_1
                                 and data.check_out_1
@@ -1119,9 +1075,9 @@ class EmployeeAttendance(Document):
                                     shift_doc_weekoff = frappe.get_doc("Shift Type", shift_ass.get("shift_type"))
                                     weekend_slab = getattr(shift_doc_weekoff, "custom_slab", None)
                                     if weekend_slab:
-                                        weekend_rows = get_overtime_slab_rows(
-                                            weekend_slab,
-                                            data.day_type,
+                                        weekend_rows = frappe.get_all(
+                                            "Over Time Slab CT",
+                                            filters={"parent": weekend_slab, "type": data.day_type},
                                             fields=[
                                                 "from_time",
                                                 "to_time",
@@ -1129,6 +1085,7 @@ class EmployeeAttendance(Document):
                                                 "over_time_threshold",
                                                 "fixed_hour",
                                             ],
+                                            limit_page_length=50,
                                         )
                                         if weekend_rows:
                                             ci_dt = datetime.strptime(data.check_in_1, "%H:%M:%S")
@@ -1708,7 +1665,7 @@ class EmployeeAttendance(Document):
                                         check_out_1_time = (datetime.min + check_out_1_time).time()
                                         check_out_1_str = check_out_1_time.strftime("%H:%M:%S")
                                     
-                                    if is_off_day_type(data.day_type):
+                                    if data.day_type == "Weekly Off":
                                         shift_out_str = data.shift_out  # Example: "18:00:00"
                                         check_out_1_str = data.check_out_1  # Example: "19:30:00"
                                         shift_in_str = data.shift_in
@@ -1778,10 +1735,10 @@ class EmployeeAttendance(Document):
                                             if check_out_1_time < check_in_1_time:
                                                 check_out_dt += timedelta(days=1)
 
-                                            if not is_off_day_type(data.day_type) and check_out_dt > shift_out_dt:
+                                            if data.day_type != "Weekly Off" and check_out_dt > shift_out_dt:
                                                 difference1 = check_out_dt - shift_out_dt
 
-                                            if is_off_day_type(data.day_type):
+                                            if data.day_type == "Weekly Off":
                                                 co_dt = datetime.strptime(check_out_1_str, "%H:%M:%S")
                                                 ci_dt = datetime.strptime(check_in_1_str, "%H:%M:%S")
                                                 if co_dt < ci_dt:
@@ -1924,7 +1881,7 @@ class EmployeeAttendance(Document):
                                 shift_out_time = shift_out_dt.time()
                                 check_out_1_time = check_out_dt.time()
 
-                                if is_off_day_type(data.day_type) and isinstance(check_in_1_str, str):
+                                if data.day_type == "Weekly Off" and isinstance(check_in_1_str, str):
                                     ci_dt = datetime.strptime(check_in_1_str, "%H:%M:%S")
                                     check_in_1_time = ci_dt.time()
                                     if check_out_dt < ci_dt:
@@ -3176,7 +3133,7 @@ class EmployeeAttendance(Document):
         # Recalculate all overtime totals after all values are set (including updates from forms)
         def backfill_weekly_off_estimated_late(row):
             if not (
-                is_off_day_type(row.day_type)
+                row.day_type == "Weekly Off"
                 and not row.estimated_late
                 and row.check_in_1
                 and row.check_out_1
@@ -3194,9 +3151,9 @@ class EmployeeAttendance(Document):
             if not weekend_slab:
                 return
 
-            weekend_rows = get_overtime_slab_rows(
-                weekend_slab,
-                row.day_type,
+            weekend_rows = frappe.get_all(
+                "Over Time Slab CT",
+                filters={"parent": weekend_slab, "type": row.day_type},
                 fields=[
                     "from_time",
                     "to_time",
@@ -3204,6 +3161,7 @@ class EmployeeAttendance(Document):
                     "over_time_threshold",
                     "fixed_hour",
                 ],
+                limit_page_length=50,
             )
             if not weekend_rows:
                 return
