@@ -25,7 +25,7 @@ class ShortLeave(Document):
 		self._calculate_hours()
 		self._validate_hours_limit()
 		self._validate_monthly_limit()
-		if self.approval_status == "Approved" and self.docstatus == 1:
+		if can_sync_punches(self):
 			sync_actual_punch_from_logs(self, save=False)
 
 	def before_submit(self):
@@ -36,6 +36,7 @@ class ShortLeave(Document):
 
 	def on_submit(self):
 		self.db_set("approval_status", "Pending Approval", update_modified=False)
+		self.share_with_approver()
 		self.notify_approver()
 
 	def _set_approver_user(self):
@@ -46,10 +47,67 @@ class ShortLeave(Document):
 		if not user:
 			frappe.throw(
 				_("Approver {0} is not configured. Open Short Leave Settings and link a User.").format(
+					
 					self.approver_label
+
 				)
 			)
 		self.approver = user
+
+	def share_with_approver(self):
+		"""Give the selected approver access even if User Permissions block other employees.
+
+		Faisal-type users often have Employee user-permission for themselves only, so
+		without a DocShare they cannot open Short Leaves they must approve.
+		"""
+		if not self.approver or self.approver == self.owner:
+			return
+		try:
+			frappe.share.add_docshare(
+				self.doctype,
+				self.name,
+				self.approver,
+				read=1,
+				write=1,
+				submit=1,
+				flags={"ignore_share_permission": True},
+			)
+		except Exception:
+			# Older Frappe: fall back to share.add
+			frappe.share.add(
+				self.doctype,
+				self.name,
+				self.approver,
+				read=1,
+				write=1,
+				submit=1,
+				notify=0,
+			)
+		# Show in Approver's ToDo / assignments list
+		if not frappe.db.exists(
+			"ToDo",
+			{
+				"reference_type": self.doctype,
+				"reference_name": self.name,
+				"allocated_to": self.approver,
+				"status": "Open",
+			},
+		):
+			todo = frappe.get_doc(
+				{
+					"doctype": "ToDo",
+					"allocated_to": self.approver,
+					"reference_type": self.doctype,
+					"reference_name": self.name,
+					"description": _("Approve Short Leave for {0} on {1}").format(
+						self.employee_name or self.employee,
+						frappe.format(self.leave_date, {"fieldtype": "Date"}),
+					),
+					"priority": "High",
+					"status": "Open",
+				}
+			)
+			todo.insert(ignore_permissions=True)
 
 	def _calculate_hours(self):
 		if self.going_time and self.return_time:
@@ -110,11 +168,26 @@ class ShortLeave(Document):
 		)
 
 
+# Statuses whose short leave is matched against punches (Rejected is not)
+SYNC_STATUSES = ("Draft", "Pending Approval", "Approved")
+
+
+def can_sync_punches(doc):
+	"""Punches are matched for any live request whose leave date has come."""
+	return bool(
+		doc.docstatus < 2
+		and (doc.approval_status or "Draft") in SYNC_STATUSES
+		and doc.employee
+		and doc.leave_date
+		and doc.going_time
+		and getdate(doc.leave_date) <= getdate()
+	)
+
+
 def sync_actual_punch_from_logs(doc, save=True):
-	"""Match Check Out / Check In punches from Attendance Logs for approved short leave."""
-	if doc.approval_status != "Approved" or not doc.employee or not doc.leave_date or not doc.going_time:
-		if doc.approval_status != "Approved":
-			doc.attendance_sync_status = "Pending"
+	"""Match Check Out / Check In punches from Attendance Logs for the short leave."""
+	if not can_sync_punches(doc):
+		doc.attendance_sync_status = "Pending"
 		return doc
 
 	settings = get_short_leave_settings()
@@ -156,8 +229,8 @@ def sync_actual_punch_from_logs(doc, save=True):
 	checkouts = [row for row in checkouts if row]
 	checkins = [row for row in checkins if row]
 
-	going_log = _find_going_punch(checkouts, approved_start, window_start, window_end)
-	return_log = _find_return_punch(checkins, going_log, approved_end, window_end)
+	going_log = _find_going_punch(checkouts, checkins, approved_start, approved_end, window_start, window_end)
+	return_log = _find_return_punch(checkins, going_log)
 
 	if going_log:
 		doc.actual_going_time = going_log["time"].strftime("%H:%M:%S")
@@ -176,12 +249,15 @@ def sync_actual_punch_from_logs(doc, save=True):
 	if going_log and return_log:
 		doc.actual_hours = round(time_diff_in_hours(return_log["time"], going_log["time"]), 2)
 		doc.time_variance_hours = round(flt(doc.actual_hours) - flt(doc.hours), 2)
-		doc.exceeded_approved_time = 1 if flt(doc.time_variance_hours) > 0 else 0
+		doc.late_return_hours = (
+			max(round(time_diff_in_hours(return_log["time"], approved_end), 2), 0) if doc.return_time else 0
+		)
+		doc.exceeded_approved_time = (
+			1 if flt(doc.time_variance_hours) > 0 or flt(doc.late_return_hours) > 0 else 0
+		)
 		doc.attendance_sync_status = "Synced"
 	elif going_log:
-		doc.actual_hours = 0
-		doc.time_variance_hours = 0
-		doc.exceeded_approved_time = 0
+		_clear_actual_hours(doc)
 		doc.attendance_sync_status = "Partial"
 	else:
 		_clear_actual_hours(doc)
@@ -203,37 +279,27 @@ def _parse_log_row(row):
 		return None
 
 
-def _find_going_punch(checkouts, approved_start, window_start, window_end):
-	"""First Check Out at/after approved going time within window."""
-	candidates = [
-		row
-		for row in checkouts
-		if window_start <= row["time"] <= window_end and row["time"] >= add_to_date(approved_start, minutes=-1)
-	]
-	if candidates:
-		return min(candidates, key=lambda row: abs((row["time"] - approved_start).total_seconds()))
+def _find_going_punch(checkouts, checkins, approved_start, approved_end, window_start, window_end):
+	"""Check Out in the window closest to the approved going time.
 
-	# Fallback: closest Check Out in window
+	A Check Out followed by a later Check In (employee came back) is preferred. One with no
+	Check In after it only counts before the approved return time: later than that it is the
+	end-of-day Check Out, not the short leave.
+	"""
 	window_checkouts = [row for row in checkouts if window_start <= row["time"] <= window_end]
-	if window_checkouts:
-		return min(window_checkouts, key=lambda row: abs((row["time"] - approved_start).total_seconds()))
-	return None
-
-
-def _find_return_punch(checkins, going_log, approved_end, window_end):
-	if not going_log:
-		return None
-
-	candidates = [
-		row
-		for row in checkins
-		if row["time"] > going_log["time"] and row["time"] <= window_end
-	]
+	returned = [row for row in window_checkouts if any(ci["time"] > row["time"] for ci in checkins)]
+	candidates = returned or [row for row in window_checkouts if row["time"] <= approved_end]
 	if not candidates:
 		return None
+	return min(candidates, key=lambda row: abs((row["time"] - approved_start).total_seconds()))
 
-	# Prefer first Check In after going punch, closest to approved return
-	return min(candidates, key=lambda row: (row["time"] - going_log["time"]).total_seconds())
+
+def _find_return_punch(checkins, going_log):
+	"""First Check In after the going punch, however late (late return is what we measure)."""
+	if not going_log:
+		return None
+	candidates = [row for row in checkins if row["time"] > going_log["time"]]
+	return min(candidates, key=lambda row: row["time"]) if candidates else None
 
 
 def _clear_actual_fields(doc):
@@ -247,6 +313,7 @@ def _clear_actual_fields(doc):
 def _clear_actual_hours(doc):
 	doc.actual_hours = 0
 	doc.time_variance_hours = 0
+	doc.late_return_hours = 0
 	doc.exceeded_approved_time = 0
 
 
@@ -259,6 +326,7 @@ def _save_actual_fields(doc):
 			"actual_return_time": doc.actual_return_time,
 			"actual_hours": doc.actual_hours,
 			"time_variance_hours": doc.time_variance_hours,
+			"late_return_hours": doc.late_return_hours,
 			"exceeded_approved_time": doc.exceeded_approved_time,
 			"attendance_sync_status": doc.attendance_sync_status,
 			"actual_going_log": doc.actual_going_log,
@@ -271,8 +339,8 @@ def _save_actual_fields(doc):
 @frappe.whitelist()
 def sync_short_leave_attendance(name, silent=0):
 	doc = frappe.get_doc("Short Leave", name)
-	if doc.approval_status != "Approved":
-		frappe.throw(_("Attendance can only be synced for approved short leave requests."))
+	if not can_sync_punches(doc):
+		frappe.throw(_("Punches can be synced once the leave date has come, and not for rejected requests."))
 	sync_actual_punch_from_logs(doc, save=True)
 	if not frappe.utils.cint(silent):
 		frappe.msgprint(_("Attendance punches synced from Attendance Logs."), indicator="green")
@@ -282,20 +350,21 @@ def sync_short_leave_attendance(name, silent=0):
 		"actual_return_time": doc.actual_return_time,
 		"actual_hours": doc.actual_hours,
 		"time_variance_hours": doc.time_variance_hours,
+		"late_return_hours": doc.late_return_hours,
 		"exceeded_approved_time": doc.exceeded_approved_time,
 	}
 
 
 def sync_all_pending_short_leaves():
-	"""Scheduled job: sync approved short leaves for today and past 7 days."""
+	"""Scheduled job: sync short leaves for today and past 7 days."""
 	from frappe.utils import add_days, today
 
 	start_date = add_days(today(), -7)
 	names = frappe.get_all(
 		"Short Leave",
 		filters={
-			"docstatus": 1,
-			"approval_status": "Approved",
+			"docstatus": ["<", 2],
+			"approval_status": ["in", SYNC_STATUSES],
 			"leave_date": [">=", start_date],
 			"attendance_sync_status": ["in", ["Pending", "Partial", "Not Found"]],
 		},
@@ -324,8 +393,8 @@ def on_attendance_log_update(doc, method=None):
 		filters={
 			"employee": employee,
 			"leave_date": leave_date,
-			"approval_status": "Approved",
-			"docstatus": 1,
+			"approval_status": ["in", SYNC_STATUSES],
+			"docstatus": ["<", 2],
 		},
 		pluck="name",
 	)
@@ -344,13 +413,23 @@ def approve_short_leave(name, remarks=None):
 	if doc.approval_status != "Pending Approval":
 		frappe.throw(_("Only pending requests can be approved."))
 
+	# Use db_set so submitted docs update cleanly even if meta flags lag
+	now = now_datetime()
+	doc.db_set(
+		{
+			"approval_status": "Approved",
+			"approved_by": frappe.session.user,
+			"approval_date": now,
+			"attendance_sync_status": "Pending",
+		},
+		update_modified=True,
+	)
 	doc.approval_status = "Approved"
 	doc.approved_by = frappe.session.user
-	doc.approval_date = now_datetime()
+	doc.approval_date = now
 	doc.attendance_sync_status = "Pending"
 	if remarks:
 		doc.add_comment("Comment", remarks)
-	doc.save(ignore_permissions=True)
 	sync_actual_punch_from_logs(doc, save=True)
 	frappe.msgprint(_("Short Leave approved."), indicator="green")
 	return doc.name
@@ -366,11 +445,16 @@ def reject_short_leave(name, remarks=None):
 	if doc.approval_status != "Pending Approval":
 		frappe.throw(_("Only pending requests can be rejected."))
 
-	doc.approval_status = "Rejected"
-	doc.rejection_remarks = remarks
-	doc.approved_by = frappe.session.user
-	doc.approval_date = now_datetime()
-	doc.save(ignore_permissions=True)
+	now = now_datetime()
+	doc.db_set(
+		{
+			"approval_status": "Rejected",
+			"rejection_remarks": remarks,
+			"approved_by": frappe.session.user,
+			"approval_date": now,
+		},
+		update_modified=True,
+	)
 	frappe.msgprint(_("Short Leave rejected."), indicator="orange")
 	return doc.name
 

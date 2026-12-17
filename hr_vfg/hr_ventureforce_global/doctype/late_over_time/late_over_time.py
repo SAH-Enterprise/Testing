@@ -67,13 +67,35 @@ def _time_on_date(val, base_date=None):
 	return None
 
 
-def calc_overtime_seconds_from_checkout(check_out, shift_out=None, shift_in=None, check_in=None, day_type=None):
-	"""OT duration after shift end (or full span on weekly off), from editable checkout."""
+def calc_overtime_seconds_from_checkout(
+	check_out, shift_out=None, shift_in=None, check_in=None, day_type=None, employee=None, date=None
+):
+	"""OT duration after shift end (or full span on weekly off), from editable checkout.
+
+	On Weekly Off / Public Holiday, prefer net worked seconds from punch segments
+	so mid-day away gaps (left 3pm, returned 6pm) are not paid as OT.
+	"""
+	if day_type in ("Weekly Off", "Public Holiday") and employee and date:
+		try:
+			from hr_vfg.hr_ventureforce_global.doctype.attendance_logs.attendance_logs import (
+				get_day_punch_work_summary,
+			)
+
+			summary = get_day_punch_work_summary(employee, date)
+			if summary and (
+				summary.get("away_seconds", 0) > 0 or len(summary.get("segments") or []) > 1
+			):
+				return int(summary.get("worked_seconds") or 0)
+			if summary and summary.get("worked_seconds"):
+				return int(summary["worked_seconds"])
+		except Exception:
+			pass
+
 	co = _time_on_date(check_out)
 	if not co:
 		return 0
 
-	if day_type == "Weekly Off" and check_in:
+	if day_type in ("Weekly Off", "Public Holiday") and check_in:
 		ci = _time_on_date(check_in)
 		if ci and co < ci:
 			co += timedelta(days=1)
@@ -108,7 +130,11 @@ class LateOverTime(Document):
 		self.total_ot()
 
 	def set_approved_overtime_from_checkout(self):
-		"""Approved OT from editable checkout: (checkout - shift end) * 1.5."""
+		"""Weekday approved OT = (checkout - shift end) * 1.5.
+
+		Weekly Off / Public Holiday keep slab-based actual OT
+		(e.g. Slab Special fixed 9h) — do not apply 1.5x.
+		"""
 		for row in self.details or []:
 			shift_out = row.get("shift_out")
 			shift_in = row.get("shift_in")
@@ -134,9 +160,16 @@ class LateOverTime(Document):
 				shift_in=shift_in,
 				check_in=check_in,
 				day_type=day_type,
+				employee=row.get("employee"),
+				date=self.date,
 			)
 			row.late_sitting = _seconds_to_time_str(ot_seconds)
-			row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
+
+			# Off-day: Slab Special etc. already put fixed/slab OT in actual_overtime
+			if day_type in ("Weekly Off", "Public Holiday"):
+				row.approved_overtime = row.actual_overtime or _seconds_to_time_str(ot_seconds)
+			else:
+				row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
 
 	def month_and_year(self):
 		date_str = str(self.date)

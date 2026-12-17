@@ -66,8 +66,19 @@ function set_field_read_only(frm) {
 	frm.toggle_enable(["employee", "leave_date", "going_time", "return_time", "reason", "approver_label"], !pending && !closed);
 }
 
+function can_sync_punches(frm) {
+	return (
+		!frm.is_new() &&
+		frm.doc.docstatus < 2 &&
+		frm.doc.approval_status !== "Rejected" &&
+		frm.doc.leave_date &&
+		frm.doc.leave_date <= frappe.datetime.get_today()
+	);
+}
+
 function setup_attendance_sync(frm) {
-	if (frm.doc.approval_status !== "Approved" || !frm.doc.name) return;
+	render_actual_summary(frm);
+	if (!can_sync_punches(frm)) return;
 
 	frm.add_custom_button(__("Sync Attendance Punches"), () => {
 		frappe.call({
@@ -80,31 +91,80 @@ function setup_attendance_sync(frm) {
 		});
 	}, __("Actions"));
 
-	if (frm.doc.attendance_sync_status !== "Synced") {
+	// Auto-sync once per form load; reloading re-runs refresh, so guard against a loop
+	// when punches are still missing (Partial / Not Found).
+	if (frm.doc.attendance_sync_status !== "Synced" && frm.__sl_synced !== frm.doc.name) {
+		frm.__sl_synced = frm.doc.name;
 		frappe.call({
 			method: "hr_vfg.hr_ventureforce_global.doctype.short_leave.short_leave.sync_short_leave_attendance",
 			args: { name: frm.doc.name, silent: 1 },
-			callback() {
-				frm.reload_doc();
+			callback(r) {
+				const res = r.message || {};
+				if (res.attendance_sync_status !== frm.doc.attendance_sync_status || res.actual_going_time !== frm.doc.actual_going_time) {
+					frm.reload_doc();
+				}
 			},
 		});
 	}
 }
 
-function show_variance_indicator(frm) {
-	if (frm.doc.approval_status !== "Approved") return;
+function fmt_hm(hours) {
+	const mins = Math.round(Math.abs(flt(hours)) * 60);
+	return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m`;
+}
 
-	if (frm.doc.exceeded_approved_time) {
-		frm.dashboard.add_indicator(
-			__("Exceeded approved time by {0} hour(s)", [flt(frm.doc.time_variance_hours, 2)]),
-			"red"
-		);
-	} else if (frm.doc.attendance_sync_status === "Synced") {
+function fmt_time(t) {
+	return t ? String(t).slice(0, 5) : "—";
+}
+
+function render_actual_summary(frm) {
+	const field = frm.get_field("actual_summary");
+	if (!field) return;
+	const d = frm.doc;
+	if (frm.is_new()) {
+		field.$wrapper.empty();
+		return;
+	}
+
+	const synced = d.attendance_sync_status === "Synced";
+	const extra = flt(d.time_variance_hours);
+	const late = flt(d.late_return_hours);
+	const bad = synced && (extra > 0 || late > 0);
+	const color = !synced ? "var(--text-muted)" : bad ? "var(--red-600)" : "var(--green-600)";
+
+	const status_text = {
+		Synced: bad ? __("More time than approved") : __("Within approved time"),
+		Partial: __("Went out at {0}, return punch not found", [fmt_time(d.actual_going_time)]),
+		"Not Found": __("No going punch found near the approved time"),
+		Pending: __("Waiting for attendance punches"),
+	}[d.attendance_sync_status || "Pending"];
+
+	const row = (label, value, style = "") =>
+		`<tr><td class="text-muted" style="padding:4px 12px 4px 0;">${label}</td><td style="padding:4px 0;font-weight:600;${style}">${value}</td></tr>`;
+
+	field.$wrapper.html(`
+		<div style="border:1px solid var(--border-color);border-left:4px solid ${color};border-radius:8px;padding:10px 14px;margin-bottom:8px;">
+			<div style="font-weight:600;color:${color};margin-bottom:6px;">${status_text}</div>
+			<table style="font-size:13px;">
+				${row(__("Approved"), `${fmt_time(d.going_time)} → ${fmt_time(d.return_time)} &nbsp;(${fmt_hm(d.hours)})`)}
+				${row(__("Actual"), `${fmt_time(d.actual_going_time)} → ${fmt_time(d.actual_return_time)}${synced ? ` &nbsp;(${fmt_hm(d.actual_hours)})` : ""}`)}
+				${synced ? row(__("Extra time"), extra > 0 ? `+${fmt_hm(extra)}` : fmt_hm(0), extra > 0 ? "color:var(--red-600);" : "") : ""}
+				${synced && d.return_time ? row(__("Returned late by"), late > 0 ? fmt_hm(late) : __("On time"), late > 0 ? "color:var(--red-600);" : "") : ""}
+			</table>
+		</div>`);
+}
+
+function show_variance_indicator(frm) {
+	if (frm.is_new() || frm.doc.attendance_sync_status !== "Synced") return;
+	const extra = flt(frm.doc.time_variance_hours);
+	const late = flt(frm.doc.late_return_hours);
+	if (extra > 0 || late > 0) {
+		const parts = [];
+		if (extra > 0) parts.push(__("{0} extra", [fmt_hm(extra)]));
+		if (late > 0) parts.push(__("returned {0} late", [fmt_hm(late)]));
+		frm.dashboard.add_indicator(__("Exceeded approved time: {0}", [parts.join(", ")]), "red");
+	} else {
 		frm.dashboard.add_indicator(__("Actual punch time within approved limit"), "green");
-	} else if (frm.doc.attendance_sync_status === "Partial") {
-		frm.dashboard.add_indicator(__("Return punch not found yet"), "orange");
-	} else if (frm.doc.attendance_sync_status === "Pending") {
-		frm.dashboard.add_indicator(__("Waiting for attendance punches"), "blue");
 	}
 }
 

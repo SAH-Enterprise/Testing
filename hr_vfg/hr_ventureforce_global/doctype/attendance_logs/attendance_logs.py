@@ -471,3 +471,369 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 		"from_date": str(from_date),
 		"to_date": str(to_date),
 	}
+
+
+MIN_AWAY_SECONDS = 15 * 60  # ignore tiny gaps / double-punch noise
+
+
+def _seconds_to_hhmmss(seconds):
+	sec = int(round(max(0, seconds or 0)))
+	h, rem = divmod(sec, 3600)
+	m, s = divmod(rem, 60)
+	return f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SECONDS):
+	"""Net worked time for a day from Attendance Logs, excluding mid-day away gaps.
+
+	Pairs consecutive Check In → Check Out punches that belong to ``att_date``
+	(after-midnight outs map back via ``_checkout_target_date``).
+
+	Example (Weekly Off with short exit):
+	  In 09:02, Out 16:13, In 20:00, Out 00:22
+	  → worked = (09:02–16:13) + (20:00–00:22); away = 16:13–20:00
+
+	Returns dict with worked_seconds, away_seconds, timeline, segments — or None.
+	"""
+	if not employee or not att_date:
+		return None
+
+	att_date = getdate(att_date)
+	biometric_id = frappe.db.get_value("Employee", employee, "biometric_id")
+	if not biometric_id:
+		return None
+
+	logs = frappe.db.sql(
+		"""
+		SELECT attendance_date, attendance_time, type
+		FROM `tabAttendance Logs`
+		WHERE biometric_id=%s
+		  AND attendance_date BETWEEN %s AND %s
+		ORDER BY attendance_date ASC, attendance_time ASC
+		""",
+		(biometric_id, att_date, add_days(att_date, 1)),
+		as_dict=True,
+	)
+	if not logs:
+		return None
+
+	day_punches = []
+	seen = set()
+	for log in logs:
+		calendar_date = getdate(log.attendance_date)
+		att_time = cstr(log.attendance_time)
+		log_type = cstr(log.type)
+		if log_type not in ("Check In", "Check Out"):
+			continue
+		try:
+			punch_dt = datetime.datetime.combine(calendar_date, get_time(att_time))
+		except Exception:
+			continue
+
+		target = calendar_date
+		if log_type == "Check Out":
+			target = _checkout_target_date(employee, calendar_date, att_time)
+		if getdate(target) != att_date:
+			continue
+
+		# Deduplicate same timestamp+type (dual device)
+		key = (punch_dt.replace(microsecond=0), log_type)
+		if key in seen:
+			continue
+		seen.add(key)
+		day_punches.append({"dt": punch_dt, "type": log_type, "time": att_time})
+
+	if not day_punches:
+		return None
+
+	day_punches.sort(key=lambda p: p["dt"])
+
+	# Pair In→Out; if multiple outs before next in, keep the best out
+	# (prefer evening over ZK 00:00–04:59 ghost replay).
+	segments = []
+	open_in = None
+	pending_out = None
+
+	def _commit_segment():
+		nonlocal open_in, pending_out
+		if open_in and pending_out and pending_out["dt"] > open_in["dt"]:
+			segments.append((open_in, pending_out))
+		open_in = None
+		pending_out = None
+
+	for punch in day_punches:
+		if punch["type"] == "Check In":
+			_commit_segment()
+			open_in = punch
+			pending_out = None
+		elif punch["type"] == "Check Out" and open_in and punch["dt"] > open_in["dt"]:
+			if pending_out is None:
+				pending_out = punch
+			elif _should_keep_checkout(
+				pending_out["time"], punch["time"], punch["dt"], pending_out["dt"]
+			):
+				pending_out = punch
+	_commit_segment()
+
+	first_in_punch = None
+	last_out_punch = None
+	for punch in day_punches:
+		if punch["type"] == "Check In" and first_in_punch is None:
+			first_in_punch = punch
+		# True last checkout by clock time (do not drop after-midnight outs just
+		# because a mid-day short-leave Check Out already exists).
+		if punch["type"] == "Check Out":
+			if last_out_punch is None or punch["dt"] >= last_out_punch["dt"]:
+				last_out_punch = punch
+
+	if not segments:
+		return {
+			"worked_seconds": 0,
+			"away_seconds": 0,
+			"timeline": "",
+			"segments": [],
+			"first_in": first_in_punch["time"] if first_in_punch else None,
+			"last_out": last_out_punch["time"] if last_out_punch else None,
+			"worked_hhmmss": "00:00:00",
+			"away_hhmmss": None,
+		}
+
+	worked_seconds = 0
+	for inn, out in segments:
+		worked_seconds += (out["dt"] - inn["dt"]).total_seconds()
+
+	away_seconds = 0
+	for idx in range(len(segments) - 1):
+		gap = (segments[idx + 1][0]["dt"] - segments[idx][1]["dt"]).total_seconds()
+		if gap >= min_away_seconds:
+			away_seconds += gap
+
+	# Missing return Check In: last out is after last segment end with no new In.
+	# Count that dead time as away so first→last span is not paid as OT.
+	if last_out_punch and last_out_punch["dt"] > segments[-1][1]["dt"]:
+		orphan_gap = (last_out_punch["dt"] - segments[-1][1]["dt"]).total_seconds()
+		if orphan_gap >= min_away_seconds:
+			away_seconds += orphan_gap
+
+	# Also compare vs first-in → last-out span (handles single segment + late orphan out)
+	if first_in_punch and last_out_punch and last_out_punch["dt"] > first_in_punch["dt"]:
+		span_seconds = (last_out_punch["dt"] - first_in_punch["dt"]).total_seconds()
+		implied_away = span_seconds - worked_seconds
+		if implied_away >= min_away_seconds and implied_away > away_seconds:
+			away_seconds = implied_away
+
+	timeline = "; ".join(
+		"{0}-{1}".format(inn["dt"].strftime("%H:%M"), out["dt"].strftime("%H:%M"))
+		for inn, out in segments
+	)
+
+	orphan_out = None
+	if last_out_punch and segments and last_out_punch["dt"] > segments[-1][1]["dt"]:
+		orphan_out = {
+			"time": last_out_punch["time"],
+			"hhmm": last_out_punch["dt"].strftime("%H:%M"),
+		}
+
+	raw_punches = [
+		{
+			"time": p["time"],
+			"hhmm": p["dt"].strftime("%H:%M:%S"),
+			"type": p["type"],
+		}
+		for p in day_punches
+	]
+
+	return {
+		"worked_seconds": int(max(0, worked_seconds)),
+		"away_seconds": int(max(0, away_seconds)),
+		"timeline": timeline,
+		"segments": segments,
+		"orphan_out": orphan_out,
+		"raw_punches": raw_punches,
+		"first_in": first_in_punch["time"] if first_in_punch else segments[0][0]["time"],
+		"last_out": last_out_punch["time"] if last_out_punch else segments[-1][1]["time"],
+		"worked_hhmmss": _seconds_to_hhmmss(worked_seconds),
+		"away_hhmmss": _seconds_to_hhmmss(away_seconds) if away_seconds else None,
+	}
+
+
+def _get_short_leave_board_info(employee, att_date):
+	"""Allowed short-leave limits + any leave linked to this attendance date."""
+	info = {
+		"allowed_hours": None,
+		"max_per_month": None,
+		"used_this_month": 0,
+		"day_leave": None,
+	}
+	try:
+		from hr_vfg.hr_ventureforce_global.doctype.short_leave_settings.short_leave_settings import (
+			get_short_leave_settings,
+		)
+		from frappe.utils import flt, get_first_day, get_last_day
+
+		settings = get_short_leave_settings()
+		info["allowed_hours"] = flt(settings.max_hours_per_short_leave) or 0
+		info["max_per_month"] = frappe.utils.cint(settings.max_short_leaves_per_month) or 0
+
+		if not employee or not att_date:
+			return info
+
+		att_date = getdate(att_date)
+		month_start = get_first_day(att_date)
+		month_end = get_last_day(att_date)
+		info["used_this_month"] = frappe.db.count(
+			"Short Leave",
+			{
+				"employee": employee,
+				"leave_date": ["between", [month_start, month_end]],
+				"docstatus": ["<", 2],
+			},
+		)
+		day_rows = frappe.get_all(
+			"Short Leave",
+			filters={"employee": employee, "leave_date": att_date, "docstatus": ["<", 2]},
+			fields=[
+				"name",
+				"hours",
+				"going_time",
+				"return_time",
+				"actual_hours",
+				"approval_status",
+				"attendance_sync_status",
+			],
+			limit=1,
+		)
+		if day_rows:
+			info["day_leave"] = day_rows[0]
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "punch board short leave info")
+	return info
+
+
+def build_punch_sessions_html(summary, short_leave_info=None):
+	"""Compact punch board: labels + values only."""
+	import html as html_lib
+
+	if not summary:
+		return "<div style='padding:6px;color:#7a271a'>No attendance logs for this date.</div>"
+
+	cell = "padding:6px 8px;border:1px solid #d0d7de;text-align:left"
+	rows = []
+
+	for idx, (inn, out) in enumerate(summary.get("segments") or [], start=1):
+		hrs = _seconds_to_hhmmss((out["dt"] - inn["dt"]).total_seconds())
+		rows.append(
+			"<tr>"
+			f"<td style='{cell}'>Session {idx}</td>"
+			f"<td style='{cell}'>{inn['dt'].strftime('%H:%M:%S')}</td>"
+			f"<td style='{cell}'>{out['dt'].strftime('%H:%M:%S')}</td>"
+			f"<td style='{cell}'>{hrs}</td>"
+			"</tr>"
+		)
+
+	orphan = summary.get("orphan_out")
+	if orphan:
+		out_lbl = html_lib.escape(str(orphan.get("time") or orphan.get("hhmm") or "—"))
+		rows.append(
+			"<tr>"
+			f"<td style='{cell}'>Session 2</td>"
+			f"<td style='{cell}'>Missing In</td>"
+			f"<td style='{cell}'>{out_lbl}</td>"
+			f"<td style='{cell}'>—</td>"
+			"</tr>"
+		)
+
+	if summary.get("away_hhmmss"):
+		rows.append(
+			"<tr>"
+			f"<td style='{cell}' colspan='3'>Away Gap</td>"
+			f"<td style='{cell}'>{summary['away_hhmmss']}</td>"
+			"</tr>"
+		)
+
+	rows.append(
+		"<tr>"
+		f"<td style='{cell}' colspan='3'><b>Net Worked</b></td>"
+		f"<td style='{cell}'><b>{summary.get('worked_hhmmss') or '00:00:00'}</b></td>"
+		"</tr>"
+	)
+
+	punches = " | ".join(
+		f"{html_lib.escape(str(p.get('hhmm') or ''))} {html_lib.escape(str(p.get('type') or ''))}"
+		for p in (summary.get("raw_punches") or [])
+	) or "—"
+
+	sl = short_leave_info or {}
+	allowed = sl.get("allowed_hours")
+	max_m = sl.get("max_per_month")
+	used_m = sl.get("used_this_month") or 0
+	day_leave = sl.get("day_leave")
+
+	sl_rows = []
+	if allowed is not None:
+		allowed_txt = f"{allowed:g} hour(s) per leave"
+		if max_m:
+			allowed_txt += f" | Max {max_m}/month | Used {used_m}/{max_m}"
+		sl_rows.append(
+			"<tr>"
+			f"<td style='{cell}'>Short Leave Allowed</td>"
+			f"<td style='{cell}' colspan='3'><b>{allowed_txt}</b></td>"
+			"</tr>"
+		)
+	if day_leave:
+		from frappe.utils import flt as _flt
+		st = html_lib.escape(str(day_leave.get("approval_status") or "—"))
+		hrs = _flt(day_leave.get("hours"))
+		act = day_leave.get("actual_hours")
+		gt = html_lib.escape(cstr(day_leave.get("going_time") or "—"))
+		rt = html_lib.escape(cstr(day_leave.get("return_time") or "—"))
+		act_txt = f" | Actual {_flt(act):g}h" if act not in (None, "", 0, 0.0) else ""
+		sl_rows.append(
+			"<tr>"
+			f"<td style='{cell}'>Short Leave Today</td>"
+			f"<td style='{cell}' colspan='3'>{st} | {hrs:g}h{act_txt} | {gt} → {rt}</td>"
+			"</tr>"
+		)
+	elif summary.get("away_hhmmss") and allowed:
+		sl_rows.append(
+			"<tr>"
+			f"<td style='{cell}'>Short Leave Today</td>"
+			f"<td style='{cell}' colspan='3'>None | Gap {summary['away_hhmmss']} (allowed {allowed:g}h)</td>"
+			"</tr>"
+		)
+
+	return (
+		"<div style='border:1px solid #d0d7de;padding:8px;background:#fff;width:100%;"
+		"box-sizing:border-box'>"
+		"<table style='width:100%;border-collapse:collapse;font-size:12px'>"
+		"<thead><tr style='background:#f6f8fa'>"
+		f"<th style='{cell}'>Label</th>"
+		f"<th style='{cell}'>In</th>"
+		f"<th style='{cell}'>Out</th>"
+		f"<th style='{cell}'>Hours</th>"
+		"</tr></thead>"
+		f"<tbody>{''.join(rows)}{''.join(sl_rows)}</tbody></table>"
+		f"<div style='margin-top:6px;font-size:12px'><b>Punches:</b> {punches}</div>"
+		"</div>"
+	)
+
+
+@frappe.whitelist()
+def get_punch_sessions_board(employee, date):
+	"""Return HTML + summary for Employee Attendance row UI."""
+	summary = get_day_punch_work_summary(employee, date)
+	sl_info = _get_short_leave_board_info(employee, date)
+	safe = None
+	if summary:
+		safe = {
+			"worked_hhmmss": summary.get("worked_hhmmss"),
+			"away_hhmmss": summary.get("away_hhmmss"),
+			"orphan_out": summary.get("orphan_out"),
+			"raw_punches": summary.get("raw_punches") or [],
+			"session_count": len(summary.get("segments") or []),
+			"short_leave": sl_info,
+		}
+	return {
+		"html": build_punch_sessions_html(summary, sl_info),
+		"summary": safe,
+	}

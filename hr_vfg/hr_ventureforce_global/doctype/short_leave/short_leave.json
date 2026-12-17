@@ -20,11 +20,13 @@
   "return_time",
   "hours",
   "section_actual_punch",
+  "actual_summary",
   "actual_going_time",
   "actual_return_time",
   "column_break_actual",
   "actual_hours",
   "time_variance_hours",
+  "late_return_hours",
   "exceeded_approved_time",
   "attendance_sync_status",
   "section_actual_logs",
@@ -132,18 +134,25 @@
    "read_only": 1
   },
   {
-   "depends_on": "eval:doc.approval_status=='Approved'",
+   "depends_on": "eval:!doc.__islocal && doc.approval_status!='Rejected'",
    "fieldname": "section_actual_punch",
    "fieldtype": "Section Break",
    "label": "Actual Punch Record"
   },
   {
+   "fieldname": "actual_summary",
+   "fieldtype": "HTML",
+   "label": "Approved vs Actual"
+  },
+  {
+   "allow_on_submit": 1,
    "fieldname": "actual_going_time",
    "fieldtype": "Time",
    "label": "Actual Going Time (Punch Out)",
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "actual_return_time",
    "fieldtype": "Time",
    "label": "Actual Return Time (Punch In)",
@@ -154,6 +163,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "actual_hours",
    "fieldtype": "Float",
    "label": "Actual Hours",
@@ -161,14 +171,25 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "description": "Actual hours minus approved hours. Positive means exceeded approved time.",
    "fieldname": "time_variance_hours",
    "fieldtype": "Float",
-   "label": "Time Variance (Hours)",
+   "label": "Extra Time (Hours)",
    "precision": "2",
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
+   "fieldname": "late_return_hours",
+   "fieldtype": "Float",
+   "label": "Returned Late By (Hours)",
+   "precision": "2",
+   "read_only": 1,
+   "description": "Actual return punch minus approved return time."
+  },
+  {
+   "allow_on_submit": 1,
    "default": "0",
    "fieldname": "exceeded_approved_time",
    "fieldtype": "Check",
@@ -176,6 +197,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "default": "Pending",
    "fieldname": "attendance_sync_status",
    "fieldtype": "Select",
@@ -185,12 +207,14 @@
    "read_only": 1
   },
   {
-   "depends_on": "eval:doc.approval_status=='Approved'",
+   "depends_on": "eval:!doc.__islocal && doc.approval_status!='Rejected'",
    "fieldname": "section_actual_logs",
    "fieldtype": "Section Break",
-   "label": "Linked Attendance Logs"
+   "label": "Linked Attendance Logs",
+   "collapsible": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "actual_going_log",
    "fieldtype": "Link",
    "label": "Going Punch Log",
@@ -198,6 +222,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "actual_return_log",
    "fieldtype": "Link",
    "label": "Return Punch Log",
@@ -267,6 +292,7 @@
    "reqd": 1
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.approval_status=='Rejected'",
    "fieldname": "rejection_remarks",
    "fieldtype": "Small Text",
@@ -290,7 +316,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-06-21 15:30:55.335157",
+ "modified": "2026-12-16 08:45:51.459113",
  "modified_by": "Administrator",
  "module": "HR VentureForce Global",
  "name": "Short Leave",
@@ -318,6 +344,18 @@
    "read": 1,
    "report": 1,
    "role": "HR Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User",
    "share": 1,
    "submit": 1,
    "write": 1

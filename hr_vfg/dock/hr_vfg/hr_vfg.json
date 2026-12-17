@@ -1,0 +1,32 @@
+{
+ "app": "hr_vfg",
+ "creation": "2026-12-05 19:30:00.000000",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "hr",
+   "link_to": "HR Addon",
+   "link_type": "Sidebar",
+   "title": "HR Addon"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "table_2",
+   "link_to": "Meal",
+   "link_type": "Sidebar",
+   "title": "Meal"
+  }
+ ],
+ "modified": "2026-12-05 19:30:00.000000",
+ "modified_by": "Administrator",
+ "mount_on": "erpnext",
+ "name": "hr_vfg",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}

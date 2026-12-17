@@ -17,6 +17,29 @@
   "refreshed",
   "column_break_7",
   "check_out_1",
+  "punch_gaps_section",
+  "punch_segments_html",
+  "session_details_section",
+  "session_1_in",
+  "column_break_sess1",
+  "session_1_out",
+  "column_break_s1b",
+  "session_1_hours",
+  "session_2_row",
+  "session_2_in",
+  "column_break_sess2",
+  "session_2_out",
+  "column_break_s2b",
+  "session_2_hours",
+  "session_3_row",
+  "session_3_in",
+  "column_break_sess3",
+  "session_3_out",
+  "column_break_s3b",
+  "session_3_hours",
+  "away_row_section",
+  "away_hours",
+  "punch_timeline",
   "shift_out",
   "shift",
   "holiday_list",
@@ -115,6 +138,10 @@
  ],
  "fields": [
   {
+   "fieldname": "section_break_2",
+   "fieldtype": "Section Break"
+  },
+  {
    "columns": 2,
    "fieldname": "date",
    "fieldtype": "Date",
@@ -123,272 +150,9 @@
    "reqd": 1
   },
   {
-   "fieldname": "section_break_2",
-   "fieldtype": "Section Break"
-  },
-  {
-   "columns": 1,
-   "fieldname": "check_in_1",
+   "fieldname": "day",
    "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Check In"
-  },
-  {
-   "fieldname": "column_break_7",
-   "fieldtype": "Column Break"
-  },
-  {
-   "columns": 2,
-   "fieldname": "check_out_1",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Check Out"
-  },
-  {
-   "fieldname": "section_break_12",
-   "fieldtype": "Section Break"
-  },
-  {
-   "columns": 2,
-   "fieldname": "difference",
-   "fieldtype": "Time",
-   "in_list_view": 1,
-   "label": "Total Hours"
-  },
-  {
-   "fieldname": "column_break_26",
-   "fieldtype": "Column Break"
-  },
-  {
-   "columns": 1,
-   "fieldname": "late_sitting",
-   "fieldtype": "Time",
-   "label": "Late Sitting Hours"
-  },
-  {
-   "fieldname": "section_break_26",
-   "fieldtype": "Section Break"
-  },
-  {
-   "columns": 1,
-   "default": "0",
-   "fieldname": "late",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Late"
-  },
-  {
-   "columns": 1,
-   "default": "0",
-   "fieldname": "early",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Early Going"
-  },
-  {
-   "columns": 1,
-   "default": "0",
-   "fieldname": "half_day",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Half Day"
-  },
-  {
-   "default": "0",
-   "fieldname": "absent",
-   "fieldtype": "Check",
-   "label": "Absent"
-  },
-  {
-   "default": "0",
-   "fieldname": "extra_working_hours_after_shift",
-   "fieldtype": "Check",
-   "label": "Extra Working Hours After Shift",
-   "read_only": 1
-  },
-  {
-   "columns": 2,
-   "default": "0",
-   "fieldname": "extra_absent",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Extra Absent",
-   "read_only": 1
-  },
-  {
-   "fieldname": "total_ot_amount",
-   "fieldtype": "Currency",
-   "in_list_view": 1,
-   "label": "Total OT Amount",
-   "read_only": 1
-  },
-  {
-   "fieldname": "extra_absent_count",
-   "fieldtype": "Int",
-   "label": "Extra Absent Count",
-   "read_only": 1
-  },
-  {
-   "fieldname": "type",
-   "fieldtype": "Data",
-   "label": "Type",
-   "read_only": 1
-  },
-  {
-   "fieldname": "early_going",
-   "fieldtype": "Int",
-   "label": "Early Going",
-   "read_only": 1
-  },
-  {
-   "fieldname": "per_day_hour",
-   "fieldtype": "Time",
-   "label": "Per Day Hour"
-  },
-  {
-   "fieldname": "early_going_hours",
-   "fieldtype": "Time",
-   "label": "Early Going Hours"
-  },
-  {
-   "fieldname": "late_coming_hours",
-   "fieldtype": "Time",
-   "label": "Late Coming Hours"
-  },
-  {
-   "description": "Extra Overtime",
-   "fieldname": "additional_hours",
-   "fieldtype": "Read Only",
-   "label": "Additional Hours"
-  },
-  {
-   "default": "0",
-   "fieldname": "night",
-   "fieldtype": "Check",
-   "label": "Night",
-   "read_only": 1
-  },
-  {
-   "default": "0",
-   "fieldname": "night_switch",
-   "fieldtype": "Check",
-   "label": "Night Switch",
-   "read_only": 1
-  },
-  {
-   "fieldname": "ip",
-   "fieldtype": "Read Only",
-   "label": "IP"
-  },
-  {
-   "fieldname": "approved_ot1",
-   "fieldtype": "Data",
-   "label": "Approved OT"
-  },
-  {
-   "default": "0",
-   "fieldname": "mark_absent",
-   "fieldtype": "Check",
-   "label": "Mark Absent",
-   "read_only": 1
-  },
-  {
-   "default": "0",
-   "fieldname": "mark_half_day",
-   "fieldtype": "Check",
-   "label": "Mark Half Day",
-   "read_only": 1
-  },
-  {
-   "default": "0",
-   "fieldname": "mark_leave",
-   "fieldtype": "Check",
-   "label": "Mark Leave",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_3",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_13",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_19",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_25",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_31",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_35",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_38",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_25",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_29",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_32",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "0",
-   "fieldname": "public_holiday",
-   "fieldtype": "Check",
-   "label": "Public Holiday"
-  },
-  {
-   "default": "0",
-   "fieldname": "weekly_off",
-   "fieldtype": "Check",
-   "label": "Weekly Off"
-  },
-  {
-   "fieldname": "early_overtime",
-   "fieldtype": "Time",
-   "label": "Early Overtime"
-  },
-  {
-   "default": "0",
-   "fieldname": "holiday_night",
-   "fieldtype": "Check",
-   "label": "Holiday Night"
-  },
-  {
-   "fieldname": "extra_duty_for_halfday",
-   "fieldtype": "Float",
-   "label": "Extra Duty for Halfday"
-  },
-  {
-   "fieldname": "extra_duty_for_fullday",
-   "fieldtype": "Float",
-   "label": "Extra Duty for Fullday"
-  },
-  {
-   "default": "0",
-   "fieldname": "late1",
-   "fieldtype": "Check",
-   "label": "Late Compensation"
-  },
-  {
-   "fieldname": "early_coming",
-   "fieldtype": "Time",
-   "label": "Early Coming"
+   "label": "Day"
   },
   {
    "fieldname": "shift_start",
@@ -403,37 +167,15 @@
    "label": "Shift End"
   },
   {
-   "fieldname": "early_over_time",
-   "fieldtype": "Time",
-   "label": "Early Over Time"
-  },
-  {
-   "fieldname": "approved_early_over_time",
-   "fieldtype": "Time",
-   "label": "Approved Early Over Time"
-  },
-  {
-   "fieldname": "approved_eot",
-   "fieldtype": "Data",
-   "label": "Approved EOT"
-  },
-  {
-   "fieldname": "over_time_section",
-   "fieldtype": "Section Break",
-   "label": "Over Time"
-  },
-  {
-   "fieldname": "column_break_zbnu",
+   "fieldname": "column_break_3",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "column_break_ghsm",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "total_ot_hours",
+   "columns": 1,
+   "fieldname": "check_in_1",
    "fieldtype": "Data",
-   "label": "Total OT Hours"
+   "in_list_view": 1,
+   "label": "Check In"
   },
   {
    "fieldname": "shift_in",
@@ -441,35 +183,225 @@
    "label": "Shift In"
   },
   {
+   "description": "",
+   "fieldname": "total_time",
+   "fieldtype": "Data",
+   "label": "Total Time (Net)"
+  },
+  {
+   "default": "0",
+   "fieldname": "refreshed",
+   "fieldtype": "Check",
+   "label": "Refreshed",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "column_break_7",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "fieldname": "check_out_1",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Check Out"
+  },
+  {
+   "collapsible": 0,
+   "description": "",
+   "fieldname": "punch_gaps_section",
+   "fieldtype": "Section Break",
+   "label": "Punch Sessions"
+  },
+  {
+   "fieldname": "punch_segments_html",
+   "fieldtype": "HTML",
+   "label": "",
+   "options": ""
+  },
+  {
+   "fieldname": "session_details_section",
+   "fieldtype": "Section Break",
+   "label": "Session Values (system)",
+   "collapsible": 1,
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "bold": 1,
+   "columns": 1,
+   "fieldname": "session_1_in",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Session 1 In",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_sess1",
+   "fieldtype": "Column Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "bold": 1,
+   "columns": 1,
+   "fieldname": "session_1_out",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Session 1 Out",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_s1b",
+   "fieldtype": "Column Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "columns": 1,
+   "fieldname": "session_1_hours",
+   "fieldtype": "Data",
+   "label": "Session 1 Hours",
+   "read_only": 1,
+   "in_list_view": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "session_2_row",
+   "fieldtype": "Section Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "bold": 1,
+   "columns": 1,
+   "fieldname": "session_2_in",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Session 2 In",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_sess2",
+   "fieldtype": "Column Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "bold": 1,
+   "columns": 1,
+   "fieldname": "session_2_out",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Session 2 Out",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_s2b",
+   "fieldtype": "Column Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "columns": 1,
+   "fieldname": "session_2_hours",
+   "fieldtype": "Data",
+   "label": "Session 2 Hours",
+   "read_only": 1,
+   "in_list_view": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "session_3_row",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "depends_on": "eval:doc.session_3_in"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "session_3_in",
+   "fieldtype": "Data",
+   "label": "Session 3 In",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_sess3",
+   "fieldtype": "Column Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "session_3_out",
+   "fieldtype": "Data",
+   "label": "Session 3 Out",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_s3b",
+   "fieldtype": "Column Break",
+   "hidden": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "session_3_hours",
+   "fieldtype": "Data",
+   "label": "Session 3 Hours",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "away_row_section",
+   "fieldtype": "Section Break",
+   "label": ""
+  },
+  {
+   "allow_on_submit": 1,
+   "bold": 1,
+   "columns": 2,
+   "description": "",
+   "fieldname": "away_hours",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Away Hours",
+   "read_only": 1,
+   "hidden": 0
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "",
+   "fieldname": "punch_timeline",
+   "fieldtype": "Small Text",
+   "label": "Punch Timeline",
+   "read_only": 1,
+   "in_list_view": 0,
+   "hidden": 1
+  },
+  {
    "fieldname": "shift_out",
    "fieldtype": "Data",
    "label": "Shift Out"
   },
   {
-   "fieldname": "early_ot",
+   "fieldname": "shift",
    "fieldtype": "Data",
-   "label": "Early OT"
+   "label": "Shift",
+   "options": "Shift Type"
   },
   {
-   "fieldname": "total_approved_ot",
+   "fieldname": "holiday_list",
    "fieldtype": "Data",
-   "label": "Total Approved Over Time"
+   "label": "Holiday List"
   },
   {
-   "fieldname": "day",
-   "fieldtype": "Data",
-   "label": "Day"
-  },
-  {
-   "default": "0",
-   "fieldname": "weekday",
-   "fieldtype": "Check",
-   "label": "Weekday"
-  },
-  {
-   "fieldname": "estimated_late",
-   "fieldtype": "Data",
-   "label": "Estimated Late"
+   "fieldname": "over_time_section",
+   "fieldtype": "Section Break",
+   "label": "Over Time"
   },
   {
    "fieldname": "over_time_type",
@@ -477,9 +409,15 @@
    "label": "Over Time Type"
   },
   {
-   "fieldname": "over_time_amount",
+   "columns": 1,
+   "fieldname": "late_sitting",
+   "fieldtype": "Time",
+   "label": "Late Sitting Hours"
+  },
+  {
+   "fieldname": "estimated_late",
    "fieldtype": "Data",
-   "label": "Over Time Amount"
+   "label": "Estimated Late"
   },
   {
    "fieldname": "per_hours_calculation",
@@ -487,20 +425,54 @@
    "label": "Per Hours Calculation"
   },
   {
-   "fieldname": "day_type",
-   "fieldtype": "Select",
-   "label": "Day Type",
-   "options": "Weekly Off\nPublic Holiday\nWeekday"
+   "fieldname": "over_time_amount",
+   "fieldtype": "Data",
+   "label": "Over Time Amount"
+  },
+  {
+   "fieldname": "approved_ot1",
+   "fieldtype": "Data",
+   "label": "Approved OT"
   },
   {
    "fieldname": "difference1",
    "fieldtype": "Data",
-   "label": "Difference1"
+   "label": "Difference1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "fixed_hours",
+   "fieldtype": "Data",
+   "label": "Fixed Hours"
+  },
+  {
+   "fieldname": "late_threshould",
+   "fieldtype": "Data",
+   "label": "Late Threshould"
+  },
+  {
+   "fieldname": "data2",
+   "fieldtype": "Int",
+   "label": "data2"
+  },
+  {
+   "fieldname": "data3",
+   "fieldtype": "Data",
+   "label": "data3"
+  },
+  {
+   "fieldname": "column_break_zbnu",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "over_time_type1",
    "fieldtype": "Data",
    "label": "Over Time Type1"
+  },
+  {
+   "fieldname": "early_ot",
+   "fieldtype": "Data",
+   "label": "Early OT"
   },
   {
    "fieldname": "estimate_early",
@@ -518,30 +490,204 @@
    "label": "Early Over Time Amount"
   },
   {
+   "fieldname": "approved_eot",
+   "fieldtype": "Data",
+   "label": "Approved EOT"
+  },
+  {
    "fieldname": "early_difference1",
    "fieldtype": "Data",
    "label": "Early Difference1"
   },
   {
-   "fieldname": "fixed_hours",
-   "fieldtype": "Data",
-   "label": "Fixed Hours"
+   "fieldname": "column_break_ghsm",
+   "fieldtype": "Column Break"
   },
   {
-   "fieldname": "late_threshould",
+   "fieldname": "total_ot_hours",
    "fieldtype": "Data",
-   "label": "Late Threshould"
+   "label": "Total OT Hours"
+  },
+  {
+   "fieldname": "total_approved_ot",
+   "fieldtype": "Data",
+   "label": "Total Approved Over Time"
+  },
+  {
+   "fieldname": "section_break_12",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "early_over_time",
+   "fieldtype": "Time",
+   "label": "Early Over Time"
+  },
+  {
+   "columns": 2,
+   "fieldname": "difference",
+   "fieldtype": "Time",
+   "in_list_view": 1,
+   "label": "Total Hours"
+  },
+  {
+   "fieldname": "late_coming_hours",
+   "fieldtype": "Time",
+   "label": "Late Coming Hours"
+  },
+  {
+   "fieldname": "early_coming",
+   "fieldtype": "Time",
+   "label": "Early Coming"
+  },
+  {
+   "fieldname": "column_break_26",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "per_day_hour",
+   "fieldtype": "Time",
+   "label": "Per Day Hour"
+  },
+  {
+   "fieldname": "early_going_hours",
+   "fieldtype": "Time",
+   "label": "Early Going Hours"
+  },
+  {
+   "fieldname": "early_going_hours1",
+   "fieldtype": "Data",
+   "label": "Early Going Hours1"
+  },
+  {
+   "fieldname": "column_break_13",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Extra Overtime",
+   "fieldname": "additional_hours",
+   "fieldtype": "Read Only",
+   "label": "Additional Hours"
+  },
+  {
+   "fieldname": "adjustment_section",
+   "fieldtype": "Section Break",
+   "label": "Adjustment"
   },
   {
    "default": "0",
-   "fieldname": "holiday_adjustment",
+   "fieldname": "check_in_updated",
    "fieldtype": "Check",
-   "label": "Holiday Adjustment"
+   "label": "Check In Updated"
   },
   {
-   "fieldname": "total_time",
-   "fieldtype": "Data",
-   "label": "Total Time"
+   "fieldname": "column_break_tjbo",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "check_out_updated",
+   "fieldtype": "Check",
+   "label": "Check Out Updated"
+  },
+  {
+   "fieldname": "section_break_26",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "weekday",
+   "fieldtype": "Check",
+   "label": "Weekday"
+  },
+  {
+   "default": "0",
+   "fieldname": "absent",
+   "fieldtype": "Check",
+   "label": "Absent"
+  },
+  {
+   "columns": 1,
+   "default": "0",
+   "fieldname": "half_day",
+   "fieldtype": "Check",
+   "in_list_view": 0,
+   "label": "Half Day"
+  },
+  {
+   "fieldname": "day_type",
+   "fieldtype": "Select",
+   "label": "Day Type",
+   "options": "Weekly Off\nPublic Holiday\nWeekday"
+  },
+  {
+   "fieldname": "column_break_19",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "public_holiday",
+   "fieldtype": "Check",
+   "label": "Public Holiday"
+  },
+  {
+   "default": "0",
+   "fieldname": "holiday_night",
+   "fieldtype": "Check",
+   "label": "Holiday Night"
+  },
+  {
+   "default": "0",
+   "fieldname": "weekly_off",
+   "fieldtype": "Check",
+   "label": "Weekly Off"
+  },
+  {
+   "default": "0",
+   "fieldname": "holiday",
+   "fieldtype": "Check",
+   "label": "Holiday"
+  },
+  {
+   "default": "0",
+   "fieldname": "sunday",
+   "fieldtype": "Check",
+   "label": "Sunday"
+  },
+  {
+   "fieldname": "column_break_25",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "default": "0",
+   "fieldname": "late",
+   "fieldtype": "Check",
+   "in_list_view": 0,
+   "label": "Late"
+  },
+  {
+   "columns": 1,
+   "default": "0",
+   "fieldname": "early",
+   "fieldtype": "Check",
+   "in_list_view": 0,
+   "label": "Early Going"
+  },
+  {
+   "fieldname": "column_break_gifo",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "late1",
+   "fieldtype": "Check",
+   "label": "Late Compensation"
+  },
+  {
+   "default": "0",
+   "fieldname": "early_compensation",
+   "fieldtype": "Check",
+   "label": "Early Compensation"
   },
   {
    "fieldname": "section_break_kicn",
@@ -554,24 +700,24 @@
    "label": "Absent Due to Below Threshould"
   },
   {
+   "fieldname": "column_break_ache",
+   "fieldtype": "Column Break"
+  },
+  {
    "default": "0",
    "fieldname": "half_day_due_to_below_threshould",
    "fieldtype": "Check",
    "label": "Half Day Due to Below Threshould"
   },
   {
+   "fieldname": "column_break_matc",
+   "fieldtype": "Column Break"
+  },
+  {
    "default": "0",
    "fieldname": "present_due_to_above_threshould",
    "fieldtype": "Check",
    "label": "Present Due to Above Threshould"
-  },
-  {
-   "fieldname": "column_break_ache",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_matc",
-   "fieldtype": "Column Break"
   },
   {
    "fieldname": "check_in_and_check_out_missing_section",
@@ -586,16 +732,6 @@
   },
   {
    "default": "0",
-   "fieldname": "check_out_missing",
-   "fieldtype": "Check",
-   "label": "Check Out Missing "
-  },
-  {
-   "fieldname": "column_break_vcqt",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "0",
    "fieldname": "half_day_mark_due_to_missing__check_in",
    "fieldtype": "Check",
    "label": "Half Day Mark Due to Missing  Check In"
@@ -605,6 +741,16 @@
    "fieldname": "absent_mark_due_to_missing_check_in",
    "fieldtype": "Check",
    "label": "Absent Mark Due to Missing Check In "
+  },
+  {
+   "fieldname": "column_break_vcqt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "check_out_missing",
+   "fieldtype": "Check",
+   "label": "Check Out Missing "
   },
   {
    "default": "0",
@@ -619,85 +765,141 @@
    "label": "Absent Mark Due to Missing Check Out"
   },
   {
-   "fieldname": "adjustment_section",
-   "fieldtype": "Section Break",
-   "label": "Adjustment"
+   "fieldname": "section_break_25",
+   "fieldtype": "Section Break"
   },
   {
    "default": "0",
-   "fieldname": "check_in_updated",
+   "fieldname": "night",
    "fieldtype": "Check",
-   "label": "Check In Updated"
+   "label": "Night",
+   "read_only": 1
   },
   {
    "default": "0",
-   "fieldname": "check_out_updated",
+   "fieldname": "mark_absent",
    "fieldtype": "Check",
-   "label": "Check Out Updated"
+   "label": "Mark Absent",
+   "read_only": 1
   },
   {
-   "fieldname": "column_break_tjbo",
+   "columns": 2,
+   "default": "0",
+   "fieldname": "extra_absent",
+   "fieldtype": "Check",
+   "in_list_view": 0,
+   "label": "Extra Absent",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "holiday_adjustment",
+   "fieldtype": "Check",
+   "label": "Holiday Adjustment"
+  },
+  {
+   "fieldname": "column_break_29",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "data2",
+   "default": "0",
+   "fieldname": "night_switch",
+   "fieldtype": "Check",
+   "label": "Night Switch",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "mark_half_day",
+   "fieldtype": "Check",
+   "label": "Mark Half Day",
+   "read_only": 1
+  },
+  {
+   "fieldname": "early_overtime",
+   "fieldtype": "Time",
+   "label": "Early Overtime"
+  },
+  {
+   "fieldname": "column_break_32",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "extra_working_hours_after_shift",
+   "fieldtype": "Check",
+   "label": "Extra Working Hours After Shift",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "mark_leave",
+   "fieldtype": "Check",
+   "label": "Mark Leave",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_31",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "ip",
+   "fieldtype": "Read Only",
+   "label": "IP"
+  },
+  {
+   "fieldname": "total_ot_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total OT Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_35",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "extra_absent_count",
    "fieldtype": "Int",
-   "label": "data2"
+   "label": "Extra Absent Count",
+   "read_only": 1
   },
   {
-   "fieldname": "early_going_hours1",
-   "fieldtype": "Data",
-   "label": "Early Going Hours1"
+   "fieldname": "early_going",
+   "fieldtype": "Int",
+   "label": "Early Going",
+   "read_only": 1
   },
   {
-   "default": "0",
-   "fieldname": "refreshed",
-   "fieldtype": "Check",
-   "label": "Refreshed"
-  },
-  {
-   "fieldname": "data3",
-   "fieldtype": "Data",
-   "label": "data3"
-  },
-  {
-   "default": "0",
-   "fieldname": "sunday",
-   "fieldtype": "Check",
-   "label": "Sunday"
-  },
-  {
-   "default": "0",
-   "fieldname": "holiday",
-   "fieldtype": "Check",
-   "label": "Holiday"
-  },
-  {
-   "fieldname": "shift",
-   "fieldtype": "Data",
-   "label": "Shift",
-   "options": "Shift Type"
-  },
-  {
-   "fieldname": "holiday_list",
-   "fieldtype": "Data",
-   "label": "Holiday List"
-  },
-  {
-   "fieldname": "column_break_gifo",
+   "fieldname": "column_break_38",
    "fieldtype": "Column Break"
   },
   {
-   "default": "0",
-   "fieldname": "early_compensation",
-   "fieldtype": "Check",
-   "label": "Early Compensation"
+   "fieldname": "type",
+   "fieldtype": "Data",
+   "label": "Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "extra_duty_for_halfday",
+   "fieldtype": "Float",
+   "label": "Extra Duty for Halfday"
+  },
+  {
+   "fieldname": "extra_duty_for_fullday",
+   "fieldtype": "Float",
+   "label": "Extra Duty for Fullday"
+  },
+  {
+   "fieldname": "approved_early_over_time",
+   "fieldtype": "Time",
+   "label": "Approved Early Over Time"
   }
  ],
  "grid_page_length": 50,
  "istable": 1,
  "links": [],
- "modified": "2025-05-18 01:35:37.746210",
+ "modified": "2026-12-17 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "HR VentureForce Global",
  "name": "Employee Attendance Table",

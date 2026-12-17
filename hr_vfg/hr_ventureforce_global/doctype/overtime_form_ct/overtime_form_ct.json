@@ -9,6 +9,7 @@
   "employee",
   "employee_name",
   "designation",
+  "weekend_holiday_ot_only",
   "check_in",
   "check_out",
   "shift_in",
@@ -45,6 +46,15 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Designation",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fetch_from": "employee.weekend_holiday_ot_only",
+   "fieldname": "weekend_holiday_ot_only",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Weekend / Holiday OT Only",
    "read_only": 1
   },
   {
@@ -134,7 +144,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2025-05-30 17:44:42.037783",
+ "modified": "2026-12-03 13:00:00.000000",
  "modified_by": "shoaibmohtashim973@gmail.com",
  "module": "HR VentureForce Global",
  "name": "Overtime Form CT",
