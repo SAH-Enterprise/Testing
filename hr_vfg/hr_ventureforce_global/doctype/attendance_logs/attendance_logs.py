@@ -187,6 +187,24 @@ def _holiday_list_from_shift(employee, att_date):
 	return frappe.db.get_value("Shift Type", shift_type, "holiday_list")
 
 
+def _machine_calendar_date(log):
+	"""Device punch date. Older checkout sync stores overnight outs on the previous day."""
+	raw = ""
+	if isinstance(log, dict):
+		raw = cstr(log.get("attendance"))
+		stored = log.get("attendance_date")
+	else:
+		raw = cstr(getattr(log, "attendance", None))
+		stored = getattr(log, "attendance_date", None)
+	for part in raw.split():
+		if len(part) == 10 and part[4] == "-" and part[7] == "-":
+			try:
+				return getdate(part)
+			except Exception:
+				break
+	return getdate(stored)
+
+
 def _accumulate_punch(punches, bio_to_emp, log):
 	bio = cstr(log.biometric_id)
 	if bio not in bio_to_emp:
@@ -195,7 +213,7 @@ def _accumulate_punch(punches, bio_to_emp, log):
 	if not employee:
 		return
 
-	calendar_date = getdate(log.attendance_date)
+	calendar_date = _machine_calendar_date(log)
 	att_time = cstr(log.attendance_time)
 	log_type = cstr(log.type)
 	try:
@@ -308,6 +326,8 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 	check-in and last check-out onto the monthly sheet and saves once per employee.
 
 	After-midnight checkouts (before shift start) map to the previous day.
+	The shift is applied once from the device punch date, including older logs
+	whose attendance_date was already moved back by checkout sync.
 	Early 00:00–04:59 punches are ignored only when an evening checkout already
 	exists for that day (ZK ghost replay) — not when they are the real out punch.
 	"""
@@ -325,7 +345,7 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 	logs = frappe.get_all(
 		"Attendance Logs",
 		filters=log_filters,
-		fields=["biometric_id", "attendance_date", "attendance_time", "type", "ip"],
+		fields=["biometric_id", "attendance_date", "attendance_time", "type", "ip", "attendance"],
 		order_by="attendance_date, attendance_time",
 	)
 	if not logs:
@@ -338,6 +358,10 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 		_accumulate_punch(punches, bio_to_emp, log)
 
 	employees = sorted({emp for emp, _ in punches})
+	owned_checkouts = {}
+	for (emp, day), slot in punches.items():
+		if slot.get("check_out"):
+			owned_checkouts.setdefault(emp, {}).setdefault(day, set()).add(cstr(slot["check_out"]))
 	updated_docs = 0
 	updated_rows = 0
 	errors = 0
@@ -413,7 +437,7 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 						"biometric_id": bio,
 						"attendance_date": ["between", [str(bounds[0][0]), str(add_days(bounds[0][1], 1))]],
 					},
-					fields=["biometric_id", "attendance_date", "attendance_time", "type", "ip"],
+					fields=["biometric_id", "attendance_date", "attendance_time", "type", "ip", "attendance"],
 					order_by="attendance_date, attendance_time",
 				)
 				for log in extra_logs:
@@ -454,6 +478,16 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 						row.check_out_1 = None
 						changed = True
 						updated_rows += 1
+					elif in_range and row.check_out_1 and not (slot and slot.get("check_out")):
+						# Drop a checkout that the date fix moved onto another day.
+						owned_elsewhere = any(
+							cstr(row.check_out_1) in times and day != str(row.date)
+							for day, times in (owned_checkouts.get(employee) or {}).items()
+						)
+						if owned_elsewhere:
+							row.check_out_1 = None
+							changed = True
+							updated_rows += 1
 				if changed:
 					doc.save(ignore_permissions=True)
 					updated_docs += 1
@@ -505,7 +539,7 @@ def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SEC
 
 	logs = frappe.db.sql(
 		"""
-		SELECT attendance_date, attendance_time, type
+		SELECT attendance_date, attendance_time, type, attendance
 		FROM `tabAttendance Logs`
 		WHERE biometric_id=%s
 		  AND attendance_date BETWEEN %s AND %s
@@ -520,7 +554,7 @@ def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SEC
 	day_punches = []
 	seen = set()
 	for log in logs:
-		calendar_date = getdate(log.attendance_date)
+		calendar_date = _machine_calendar_date(log)
 		att_time = cstr(log.attendance_time)
 		log_type = cstr(log.type)
 		if log_type not in ("Check In", "Check Out"):
