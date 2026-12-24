@@ -169,7 +169,9 @@ class LateOverTime(Document):
 			if day_type in ("Weekly Off", "Public Holiday"):
 				row.approved_overtime = row.actual_overtime or _seconds_to_time_str(ot_seconds)
 			else:
-				row.approved_overtime = _seconds_to_time_str(ot_seconds * 1.5)
+				# Weekday OT follows the checkout. A missing out must not keep an old OT figure.
+				row.actual_overtime = _seconds_to_time_str(ot_seconds * 1.5)
+				row.approved_overtime = row.actual_overtime
 
 	def month_and_year(self):
 		date_str = str(self.date)

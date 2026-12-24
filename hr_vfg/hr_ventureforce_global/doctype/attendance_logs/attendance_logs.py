@@ -455,15 +455,6 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 					slot = punches.get((employee, str(row.date)))
 					if not slot and not in_range:
 						continue
-					ghost_out = False
-					try:
-						ghost_out = bool(
-							row.check_out_1
-							and _checkout_hour(row.check_out_1) < 5
-							and not (slot and slot.get("check_out"))
-						)
-					except Exception:
-						ghost_out = False
 					if slot and slot["check_in"] and cstr(row.check_in_1) != slot["check_in"]:
 						row.check_in_1 = slot["check_in"]
 						row.ip = slot["ip"]
@@ -472,10 +463,6 @@ def apply_logs_to_employee_attendance(from_date=None, to_date=None, biometric_id
 					if slot and slot["check_out"] and cstr(row.check_out_1) != slot["check_out"]:
 						row.check_out_1 = slot["check_out"]
 						row.ip = slot["ip"]
-						changed = True
-						updated_rows += 1
-					elif ghost_out and in_range:
-						row.check_out_1 = None
 						changed = True
 						updated_rows += 1
 					elif in_range and row.check_out_1 and not (slot and slot.get("check_out")):
