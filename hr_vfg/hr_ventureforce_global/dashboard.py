@@ -37,6 +37,22 @@ def get_service_billing_dashboard_data(data=None):
 	return data
 
 
+def get_employee_dashboard_data(data=None):
+	data = data or {}
+	transactions = data.get("transactions", [])
+	for group in transactions:
+		if group.get("label") == _("Lifecycle"):
+			items = group.setdefault("items", [])
+			if "Show Cause Notice" not in items:
+				items.append("Show Cause Notice")
+			break
+	else:
+		transactions.append({"label": _("Lifecycle"), "items": ["Show Cause Notice"]})
+	data["transactions"] = transactions
+	data.setdefault("fieldname", "employee")
+	return data
+
+
 def get_purchase_invoice_dashboard_data(data=None):
 	data = data or {}
 	transactions = data.get("transactions", [])

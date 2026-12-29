@@ -239,6 +239,7 @@ override_whitelisted_methods = {
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
 override_doctype_dashboards = {
+	"Employee": "hr_vfg.hr_ventureforce_global.dashboard.get_employee_dashboard_data",
 	"Meal Form": "hr_vfg.hr_ventureforce_global.dashboard.get_meal_form_dashboard_data",
 	"Service Billing": "hr_vfg.hr_ventureforce_global.dashboard.get_service_billing_dashboard_data",
 	"Purchase Invoice": "hr_vfg.hr_ventureforce_global.dashboard.get_purchase_invoice_dashboard_data",
