@@ -67,6 +67,44 @@ def _time_on_date(val, base_date=None):
 	return None
 
 
+def _missing_return_second_sitting_seconds(employee, date, summary):
+	"""Second sitting when short leave return Check In is missing.
+
+	The going Check Out and the final Check Out are present, but the return
+	Check In is not. Count from the short-leave return time to the final out.
+	"""
+	if not employee or not date or not summary or not summary.get("orphan_out"):
+		return 0
+
+	leave = frappe.db.get_value(
+		"Short Leave",
+		{
+			"employee": employee,
+			"leave_date": date,
+			"approval_status": "Approved",
+			"docstatus": ["<", 2],
+		},
+		["return_time", "actual_return_time"],
+		as_dict=True,
+	)
+	if not leave:
+		return 0
+
+	return_time = leave.actual_return_time or leave.return_time
+	last_out = summary.get("last_out")
+	if not return_time or not last_out:
+		return 0
+
+	base_date = datetime.strptime(str(date), "%Y-%m-%d").date()
+	return_dt = _time_on_date(return_time, base_date)
+	out_dt = _time_on_date(last_out, base_date)
+	if not return_dt or not out_dt:
+		return 0
+	if out_dt <= return_dt:
+		out_dt += timedelta(days=1)
+	return max(0, int((out_dt - return_dt).total_seconds()))
+
+
 def calc_overtime_seconds_from_checkout(
 	check_out, shift_out=None, shift_in=None, check_in=None, day_type=None, employee=None, date=None
 ):
@@ -165,9 +203,18 @@ class LateOverTime(Document):
 			)
 			row.late_sitting = _seconds_to_time_str(ot_seconds)
 
-			# Off-day: Slab Special etc. already put fixed/slab OT in actual_overtime
+			# Off-day OT comes from attendance Estimated Late (slab already applied there).
 			if day_type in ("Weekly Off", "Public Holiday"):
-				row.approved_overtime = row.actual_overtime or _seconds_to_time_str(ot_seconds)
+				att_ot = None
+				if row.get("att_child_ref"):
+					att_ot = frappe.db.get_value(
+						"Employee Attendance Table", row.att_child_ref, "estimated_late"
+					)
+				if att_ot:
+					row.actual_overtime = att_ot
+					row.approved_overtime = att_ot
+				else:
+					row.approved_overtime = row.actual_overtime or _seconds_to_time_str(ot_seconds)
 			else:
 				# Weekday OT follows the checkout. A missing out must not keep an old OT figure.
 				row.actual_overtime = _seconds_to_time_str(ot_seconds * 1.5)

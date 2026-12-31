@@ -504,6 +504,69 @@ def _seconds_to_hhmmss(seconds):
 	return f"{h:02d}:{m:02d}:{s:02d}"
 
 
+def _time_to_seconds_of_day(val):
+	if val is None or val == "":
+		return None
+	if isinstance(val, timedelta):
+		return int(val.total_seconds())
+	text = cstr(val).strip()
+	if not text:
+		return None
+	parts = text.split(":")
+	try:
+		hours = int(float(parts[0]))
+		minutes = int(float(parts[1])) if len(parts) > 1 else 0
+		seconds = int(float(parts[2])) if len(parts) > 2 else 0
+	except (TypeError, ValueError):
+		return None
+	return hours * 3600 + minutes * 60 + seconds
+
+
+def apply_missing_short_leave_return(employee, att_date, summary):
+	"""Count second sitting when short-leave return Check In is missing.
+
+	Uses the approved short-leave return time through the final Check Out.
+	The gap before that return time stays away time.
+	"""
+	if not employee or not att_date or not summary or not summary.get("orphan_out"):
+		return summary
+
+	leave = frappe.db.get_value(
+		"Short Leave",
+		{
+			"employee": employee,
+			"leave_date": getdate(att_date),
+			"approval_status": "Approved",
+			"docstatus": ["<", 2],
+		},
+		["return_time", "actual_return_time"],
+		as_dict=True,
+	)
+	if not leave:
+		return summary
+
+	return_time = leave.actual_return_time or leave.return_time
+	last_out = summary.get("last_out")
+	return_seconds = _time_to_seconds_of_day(return_time)
+	out_seconds = _time_to_seconds_of_day(last_out)
+	if return_seconds is None or out_seconds is None:
+		return summary
+	if out_seconds <= return_seconds:
+		out_seconds += 24 * 3600
+	extra = out_seconds - return_seconds
+	if extra <= 0:
+		return summary
+
+	summary["worked_seconds"] = int(summary.get("worked_seconds") or 0) + extra
+	summary["away_seconds"] = max(0, int(summary.get("away_seconds") or 0) - extra)
+	summary["worked_hhmmss"] = _seconds_to_hhmmss(summary["worked_seconds"])
+	summary["away_hhmmss"] = _seconds_to_hhmmss(summary["away_seconds"]) if summary["away_seconds"] else None
+	summary["short_leave_return_in"] = cstr(return_time)
+	summary["short_leave_second_seconds"] = extra
+	summary["short_leave_second_hhmmss"] = _seconds_to_hhmmss(extra)
+	return summary
+
+
 def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SECONDS):
 	"""Net worked time for a day from Attendance Logs, excluding mid-day away gaps.
 
@@ -608,7 +671,7 @@ def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SEC
 				last_out_punch = punch
 
 	if not segments:
-		return {
+		return apply_missing_short_leave_return(employee, att_date, {
 			"worked_seconds": 0,
 			"away_seconds": 0,
 			"timeline": "",
@@ -617,7 +680,7 @@ def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SEC
 			"last_out": last_out_punch["time"] if last_out_punch else None,
 			"worked_hhmmss": "00:00:00",
 			"away_hhmmss": None,
-		}
+		})
 
 	worked_seconds = 0
 	for inn, out in segments:
@@ -664,7 +727,7 @@ def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SEC
 		for p in day_punches
 	]
 
-	return {
+	return apply_missing_short_leave_return(employee, att_date, {
 		"worked_seconds": int(max(0, worked_seconds)),
 		"away_seconds": int(max(0, away_seconds)),
 		"timeline": timeline,
@@ -675,7 +738,7 @@ def get_day_punch_work_summary(employee, att_date, min_away_seconds=MIN_AWAY_SEC
 		"last_out": last_out_punch["time"] if last_out_punch else segments[-1][1]["time"],
 		"worked_hhmmss": _seconds_to_hhmmss(worked_seconds),
 		"away_hhmmss": _seconds_to_hhmmss(away_seconds) if away_seconds else None,
-	}
+	})
 
 
 def _get_short_leave_board_info(employee, att_date):
@@ -755,12 +818,20 @@ def build_punch_sessions_html(summary, short_leave_info=None):
 	orphan = summary.get("orphan_out")
 	if orphan:
 		out_lbl = html_lib.escape(str(orphan.get("time") or orphan.get("hhmm") or "—"))
+		return_in = summary.get("short_leave_return_in")
+		second_hrs = summary.get("short_leave_second_hhmmss")
+		if return_in and second_hrs:
+			in_lbl = html_lib.escape(cstr(return_in))
+			hrs_lbl = html_lib.escape(cstr(second_hrs))
+		else:
+			in_lbl = "Missing In"
+			hrs_lbl = "—"
 		rows.append(
 			"<tr>"
 			f"<td style='{cell}'>Session 2</td>"
-			f"<td style='{cell}'>Missing In</td>"
+			f"<td style='{cell}'>{in_lbl}</td>"
 			f"<td style='{cell}'>{out_lbl}</td>"
-			f"<td style='{cell}'>—</td>"
+			f"<td style='{cell}'>{hrs_lbl}</td>"
 			"</tr>"
 		)
 

@@ -66,15 +66,29 @@ def _fill_punch_sessions(data, summary, employee=None):
 		setattr(data, f"session_{idx}_hours", hrs)
 		lines.append(f"Session {idx}: {inn['dt'].strftime('%H:%M')} → {out['dt'].strftime('%H:%M')} ({hrs})")
 
-	# Orphan final checkout without return Check In → show as incomplete Session 2
+	# Orphan final checkout without return Check In.
+	# If short leave has a return time, count that second sitting.
 	orphan = summary.get("orphan_out")
 	if orphan and len(segments) == 1 and not getattr(data, "session_2_out", None):
-		data.session_2_in = None
-		data.session_2_out = orphan.get("time")
-		data.session_2_hours = "MISSING IN"
-		lines.append(
-			f"Session 2: Missing In → {orphan.get('hhmm') or orphan.get('time')}"
-		)
+		return_in = summary.get("short_leave_return_in")
+		if return_in and summary.get("short_leave_second_hhmmss"):
+			data.session_2_in = return_in
+			data.session_2_out = orphan.get("time")
+			data.session_2_hours = summary.get("short_leave_second_hhmmss")
+			lines.append(
+				"Session 2: {0} → {1} ({2})".format(
+					cstr(return_in)[:5],
+					orphan.get("hhmm") or orphan.get("time"),
+					summary.get("short_leave_second_hhmmss"),
+				)
+			)
+		else:
+			data.session_2_in = None
+			data.session_2_out = orphan.get("time")
+			data.session_2_hours = "MISSING IN"
+			lines.append(
+				f"Session 2: Missing In → {orphan.get('hhmm') or orphan.get('time')}"
+			)
 
 	data.punch_timeline = "\n".join(lines) if lines else None
 	if hasattr(data, "punch_segments_html"):
@@ -112,7 +126,11 @@ def _apply_punch_segment_work(employee, data, total_time=None):
 
 	# Rewrite worked duration when away gap exists (incl. missing return punch)
 	# OR when multiple In→Out pairs exist (true multi-punch day)
-	if summary.get("away_seconds", 0) > 0 or len(summary.get("segments") or []) > 1:
+	if (
+		summary.get("away_seconds", 0) > 0
+		or len(summary.get("segments") or []) > 1
+		or summary.get("short_leave_second_seconds")
+	):
 		net = timedelta(seconds=summary["worked_seconds"])
 		data.total_time = summary.get("worked_hhmmss")
 		data.difference1 = summary.get("worked_hhmmss")
@@ -1172,6 +1190,7 @@ class EmployeeAttendance(Document):
                                                         if punch_work_summary and (
                                                             punch_work_summary.get("away_seconds", 0) > 0
                                                             or len(punch_work_summary.get("segments") or []) > 1
+                                                            or punch_work_summary.get("short_leave_second_seconds")
                                                         ):
                                                             actual_work_time = timedelta(
                                                                 seconds=punch_work_summary["worked_seconds"]
@@ -1248,6 +1267,7 @@ class EmployeeAttendance(Document):
                                             if punch_work_summary and (
                                                 punch_work_summary.get("away_seconds", 0) > 0
                                                 or len(punch_work_summary.get("segments") or []) > 1
+                                                or punch_work_summary.get("short_leave_second_seconds")
                                             ):
                                                 actual_work_time = timedelta(
                                                     seconds=punch_work_summary["worked_seconds"]
